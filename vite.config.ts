@@ -63,6 +63,7 @@ export default defineConfig(() => {
           main: path.resolve(__dirname, 'index.html'),
           lobby: path.resolve(__dirname, 'lobby.html'),
           papai: path.resolve(__dirname, 'papai.html'),
+          usuario: path.resolve(__dirname, 'usuario.html'),
           miguel: path.resolve(__dirname, 'miguel.html'),
           sophia: path.resolve(__dirname, 'sophia.html'),
           chat: path.resolve(__dirname, 'chat.html'),

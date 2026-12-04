@@ -85,6 +85,22 @@
           <button type="button" class="admin-nav-btn tactile" data-admin-section="all">
             <span>📋 Ver todas as seções</span>
           </button>
+          <button
+            type="button"
+            id="btn-admin-dev-mode"
+            class="admin-nav-btn admin-nav-btn--dev tactile"
+            aria-pressed="false"
+          >
+            <span>🛠️ Modo Desenvolvedor: Off</span>
+          </button>
+          <a
+            href="usuario.html"
+            id="btn-admin-preview-user"
+            class="admin-nav-btn tactile"
+            hidden
+          >
+            <span>🧪 Testar página do usuário</span>
+          </a>
         </div>
       </nav>
 
@@ -215,62 +231,45 @@
         </div>
       </section>
 
-      <!-- 2. Controle Direto do Google Meet (Papai / Admin) -->
-      <section id="papai-meet-admin-block" class="meet-admin-block" aria-label="Controle rápido do Google Meet">
-        <div class="meet-admin-block__hero">
-          <div class="meet-banner__left">
-            <div class="meet-banner__icon" aria-hidden="true">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M16 13l5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5" />
-                <rect x="2" y="6" width="14" height="12" rx="3" />
-              </svg>
-            </div>
-            <div>
-              <h3 class="meet-banner__title">Papai tá ON no Google Meet 🎥</h3>
-              <p id="profile-meet-subtitle" class="meet-banner__subtitle">
-                Ativo para Miguel e Sophia entrarem agora
-              </p>
-            </div>
-          </div>
-
-          <div class="meet-admin-block__actions">
-            <button
-              type="button"
-              id="papai-direct-meet-toggle"
-              class="meet-toggle-btn is-on tactile"
-              aria-pressed="true"
-            >
-              Ligado
-            </button>
-            <a
-              id="papai-direct-meet-enter"
-              href="https://meet.google.com/new"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="meet-enter-btn tactile"
-            >
-              Entrar
-            </a>
+      <!-- Aprovações Pendentes no Topo (Oculto quando vazio; exibido antes do Google Meet quando houver pedidos) -->
+      <section
+        id="papai-top-approvals-card"
+        class="panel-card top-approvals-card"
+        aria-labelledby="papai-top-approvals-title"
+        hidden
+      >
+        <div class="panel-card__header">
+          <div>
+            <h3 id="papai-top-approvals-title" class="panel-card__title">⏳ Aprovações Pendentes</h3>
+            <p class="panel-card__subtitle">
+              Solicitações aguardando sua liberação para entrar no QG
+            </p>
           </div>
         </div>
-
-        <form id="papai-direct-meet-form" class="meet-admin-block__form">
-          <input
-            id="papai-direct-meet-url"
-            type="url"
-            class="field-input meet-admin-block__input"
-            placeholder="https://meet.google.com/seu-codigo"
-            aria-label="Link do Google Meet"
-            required
-          />
-          <button type="submit" class="btn btn--primary btn--sm tactile">
-            Salvar link
-          </button>
-        </form>
+        <div id="papai-top-approvals-list" class="users-list"></div>
       </section>
 
-      <!-- 3. Atalhos Rápidos (Chat e Jogos) -->
-      <section class="shortcuts-row" aria-label="Sistemas da família">
+      <!-- 2. Atalhos Rápidos Compactos (Google Meet Expansível, Chat e Jogos) -->
+      <section class="shortcuts-row shortcuts-row--three" aria-label="Sistemas e ações rápidas">
+        <button
+          type="button"
+          id="papai-meet-compact-btn"
+          class="shortcut-card shortcut-card--meet is-on tactile"
+          aria-expanded="false"
+          aria-controls="papai-meet-expand-drawer"
+        >
+          <div class="shortcut-card__icon" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M16 13l5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5" />
+              <rect x="2" y="6" width="14" height="12" rx="3" />
+            </svg>
+          </div>
+          <div>
+            <h3 class="shortcut-card__title">Google Meet</h3>
+            <p id="papai-meet-compact-status" class="shortcut-card__sub">Ligado · Configurar</p>
+          </div>
+        </button>
+
         <a
           href="./modulos/chat/chat.html"
           class="shortcut-card shortcut-card--chat tactile"
@@ -278,9 +277,10 @@
           <div class="shortcut-card__icon" aria-hidden="true">💬</div>
           <div>
             <h3 class="shortcut-card__title">Chat</h3>
-            <p class="shortcut-card__sub">Abrir salas e conversas locais</p>
+            <p class="shortcut-card__sub">Abrir salas e conversas</p>
           </div>
         </a>
+
         <a
           href="https://jogos.qgdopapai.com.br?uid=papai&role=General"
           class="shortcut-card shortcut-card--jogos tactile"
@@ -291,6 +291,92 @@
             <p class="shortcut-card__sub">jogos.qgdopapai.com.br</p>
           </div>
         </a>
+      </section>
+
+      <!-- Camada Expansível do Google Meet (abre ao clicar no botão compacto e recolhe após salvar) -->
+      <section
+        id="papai-meet-expand-drawer"
+        class="meet-expand-drawer"
+        aria-label="Configurar Google Meet"
+        hidden
+      >
+        <div class="meet-expand-drawer__head">
+          <div>
+            <h3 class="panel-card__title">Papai tá ON no Google Meet 🎥</h3>
+            <p id="profile-meet-subtitle" class="panel-card__subtitle">
+              Ligado · Visível para os filhos entrarem agora
+            </p>
+          </div>
+          <button type="button" id="papai-meet-close-btn" class="btn btn--secondary btn--sm tactile">
+            Fechar
+          </button>
+        </div>
+
+        <div class="meet-expand-drawer__actions">
+          <button
+            type="button"
+            id="papai-direct-meet-toggle"
+            class="meet-toggle-btn is-on tactile"
+            aria-pressed="true"
+          >
+            Ligado
+          </button>
+          <a
+            id="papai-direct-meet-enter"
+            href="https://meet.google.com/new"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="meet-enter-btn tactile"
+          >
+            Entrar na sala
+          </a>
+        </div>
+
+        <form id="papai-direct-meet-form" class="meet-expand-drawer__form">
+          <input
+            id="papai-direct-meet-url"
+            type="url"
+            class="field-input meet-admin-block__input"
+            placeholder="https://meet.google.com/seu-codigo"
+            aria-label="Link do Google Meet"
+            required
+          />
+          <button type="submit" class="btn btn--primary btn--sm tactile">
+            Salvar e aplicar
+          </button>
+        </form>
+      </section>
+
+      <!-- 3. Novos Botões da Administração (Estrutura Visual / Navegação Inicial) -->
+      <section class="panel-card admin-modules-card" aria-label="Módulos administrativos do QG">
+        <div class="panel-card__header">
+          <div>
+            <h3 class="panel-card__title">Módulos do QG</h3>
+            <p class="panel-card__subtitle">Estrutura inicial de áreas em evolução</p>
+          </div>
+        </div>
+        <div class="admin-modules-grid">
+          <button type="button" class="admin-module-btn tactile js-admin-module-btn" data-module-label="Financeiro">
+            <span class="admin-module-btn__icon" aria-hidden="true">💰</span>
+            <span class="admin-module-btn__title">Financeiro</span>
+            <span class="admin-module-btn__sub">Mesada e controle</span>
+          </button>
+          <button type="button" class="admin-module-btn tactile js-admin-module-btn" data-module-label="Atividades Escolares">
+            <span class="admin-module-btn__icon" aria-hidden="true">📚</span>
+            <span class="admin-module-btn__title">Atividades Escolares</span>
+            <span class="admin-module-btn__sub">Lições e estudos</span>
+          </button>
+          <button type="button" class="admin-module-btn tactile js-admin-module-btn" data-module-label="Tarefas Diárias">
+            <span class="admin-module-btn__icon" aria-hidden="true">✅</span>
+            <span class="admin-module-btn__title">Tarefas Diárias</span>
+            <span class="admin-module-btn__sub">Missões do dia</span>
+          </button>
+          <button type="button" class="admin-module-btn tactile js-admin-module-btn" data-module-label="Rotinas">
+            <span class="admin-module-btn__icon" aria-hidden="true">⏰</span>
+            <span class="admin-module-btn__title">Rotinas</span>
+            <span class="admin-module-btn__sub">Horários e hábitos</span>
+          </button>
+        </div>
       </section>
 
       <!-- Seção A: Integrantes Cadastrados + Camada Oculta de Criação/Edição -->

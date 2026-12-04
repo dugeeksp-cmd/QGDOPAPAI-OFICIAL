@@ -132,12 +132,50 @@
     };
   }
 
+  const DEV_MODULES_CATALOG = [
+    {
+      key: 'financeiro',
+      label: 'Financeiro',
+      icon: '💰',
+      sub: 'Mesada e controle financeiro',
+      href: './modulos/financeiro/',
+    },
+    {
+      key: 'atividadesEscolares',
+      label: 'Atividades Escolares',
+      icon: '📚',
+      sub: 'Lição de casa e estudos',
+      href: './modulos/licao-de-casa/',
+    },
+    {
+      key: 'tarefasDiarias',
+      label: 'Tarefas Diárias',
+      icon: '✅',
+      sub: 'Missões e tarefas do dia',
+      href: './modulos/tarefas/',
+    },
+    {
+      key: 'rotinas',
+      label: 'Rotinas',
+      icon: '⏰',
+      sub: 'Horários e hábitos da família',
+      href: './modulos/tarefas/',
+    },
+  ];
+
   const DEFAULT_CONFIG = {
     id: 'global',
     version: BUILD_VERSION,
     papaiOnlineStatus: 'online',
     meetActive: true,
     meetUrl: 'https://meet.google.com/new',
+    developerMode: false,
+    officialModules: {
+      financeiro: false,
+      atividadesEscolares: false,
+      tarefasDiarias: false,
+      rotinas: false,
+    },
     dailyMission: 'Espalhar alegria, ajudar em casa e jogar uma partida juntos mais tarde!',
     familySeal: 'Clã Unido & Forte',
     familyMessage:
@@ -606,10 +644,12 @@
       note: '',
     },
 
-    // --- VERSÃO 2.0 — Arquitetura Modular (Hub/Módulos), Firebase Real & Logs ---
+    // --- VERSÃO 2.0 — Layout, Design & Estrutura Única de Usuário ---
     {
       id: 'v2_0_hub_modulos_structure',
       moduleGroup: 'modulo_4',
+      versionGroup: 'versao_2_0',
+      subGroup: 'v2_layout_estrutura',
       subversion: '2.0',
       title: '[2.0] Separação clara entre Hub Central (core/, assets/) e Módulos (modulos/)',
       description: 'Páginas raiz limpas, recursos em assets/imagens/ e assets/logs/, núcleo em core/, chat ativo em modulos/chat/ e pastas base dos módulos futuros.',
@@ -617,8 +657,67 @@
       note: '',
     },
     {
+      id: 'v2_0_relative_paths_and_logs',
+      moduleGroup: 'modulo_4',
+      versionGroup: 'versao_2_0',
+      subGroup: 'v2_layout_estrutura',
+      subversion: '2.0',
+      title: '[2.0] Caminhos 100% relativos, versao_v2.0 e salvamento de log .txt (salvar-log.php)',
+      description: 'Navegação relativa sem barra inicial absoluta, indicador versao_v2.0 em todas as telas e exportação/gravação de log em assets/logs/.',
+      status: 'pending',
+      note: '',
+    },
+    {
+      id: 'v2_0_meet_compact_expandable',
+      moduleGroup: 'modulo_4',
+      versionGroup: 'versao_2_0',
+      subGroup: 'v2_layout_estrutura',
+      subversion: '2.0',
+      title: '[2.0] Botão compacto expansível do Google Meet (verde ligado / cinza desligado)',
+      description: 'No padrão visual de Chat e Jogos: toca para abrir link + Ligado/Desligado e retorna ao botão compacto após salvar.',
+      status: 'pending',
+      note: '',
+    },
+    {
+      id: 'v2_0_admin_new_module_buttons',
+      moduleGroup: 'modulo_4',
+      versionGroup: 'versao_2_0',
+      subGroup: 'v2_layout_estrutura',
+      subversion: '2.0',
+      title: '[2.0] Novos botões na Administração: Financeiro, Atividades Escolares, Tarefas Diárias e Rotinas',
+      description: 'Estrutura visual/navegação inicial na área do Papai pronta para evolução modular.',
+      status: 'pending',
+      note: '',
+    },
+    {
+      id: 'v2_0_single_user_page_firestore',
+      moduleGroup: 'modulo_4',
+      versionGroup: 'versao_2_0',
+      subGroup: 'v2_layout_estrutura',
+      subversion: '2.0',
+      title: '[2.0] Página única usuario.html via Firestore para todos os perfis (mantendo papai.html separado)',
+      description: 'Carrega Miguel, Sophia, novos usuários, duplicados e visitantes dinamicamente por ID/sessão no Firestore com fallback local.',
+      status: 'pending',
+      note: '',
+    },
+    {
+      id: 'v2_0_validation_nested_order',
+      moduleGroup: 'modulo_4',
+      versionGroup: 'versao_2_0',
+      subGroup: 'v2_layout_estrutura',
+      subversion: '2.0',
+      title: '[2.0] Validação com Versão 2.0 no topo e Versão 1.0 agrupando Módulos 1.0, 2.0 e 3.0',
+      description: 'Versão mais recente sempre em primeiro lugar, com sanfonas internas organizadas por área e preservação total dos módulos antigos.',
+      status: 'pending',
+      note: '',
+    },
+
+    // --- VERSÃO 2.0 — Usuários & Permissões ---
+    {
       id: 'v2_0_firebase_real_connection',
       moduleGroup: 'modulo_4',
+      versionGroup: 'versao_2_0',
+      subGroup: 'v2_usuarios_permissoes',
       subversion: '2.0',
       title: '[2.0] Conexão real com Firebase Firestore (projeto qgdopapai-com-br) e zero mídia pesada',
       description: 'SDK Modular v13.4.0 configurado em core/js/firebase-config.js sincronizando usuários, config, presença, convites, alertas e chat em tempo real.',
@@ -626,11 +725,24 @@
       note: '',
     },
     {
-      id: 'v2_0_relative_paths_and_logs',
+      id: 'v2_0_pending_approvals_top_autohide',
       moduleGroup: 'modulo_4',
+      versionGroup: 'versao_2_0',
+      subGroup: 'v2_usuarios_permissoes',
       subversion: '2.0',
-      title: '[2.0] Caminhos 100% relativos, versao_v2.0 e salvamento de log .txt (salvar-log.php)',
-      description: 'Navegação relativa sem barra inicial absoluta, indicador versao_v2.0 em todas as telas e exportação/gravação de log em assets/logs/.',
+      title: '[2.0] Aprovações Pendentes ocultas quando vazias e exibidas no topo quando houver pedidos',
+      description: 'Some por completo sem solicitações e aparece no topo (antes do Google Meet) quando existir cadastro pendente.',
+      status: 'pending',
+      note: '',
+    },
+    {
+      id: 'v2_0_developer_mode_toggle',
+      moduleGroup: 'modulo_4',
+      versionGroup: 'versao_2_0',
+      subGroup: 'v2_usuarios_permissoes',
+      subversion: '2.0',
+      title: '[2.0] Botão "Modo Desenvolvedor" no menu da Administração',
+      description: 'Permite testar módulos em desenvolvimento na página do usuário; no uso normal só aparecem quando liberados oficialmente.',
       status: 'pending',
       note: '',
     },
@@ -895,7 +1007,12 @@
     db.collection(FIRESTORE_COLLECTIONS.CONFIG).doc('global').onSnapshot(
       function (docSnap) {
         if (!docSnap.exists) return;
-        const data = Object.assign({}, DEFAULT_CONFIG, docSnap.data(), { version: BUILD_VERSION });
+        const raw = docSnap.data() || {};
+        const data = Object.assign({}, DEFAULT_CONFIG, raw, {
+          version: BUILD_VERSION,
+          developerMode: Boolean(raw.developerMode),
+          officialModules: Object.assign({}, DEFAULT_CONFIG.officialModules, raw.officialModules || {}),
+        });
         safeWrite(STORAGE_KEYS.CONFIG, data);
         notify(FIRESTORE_COLLECTIONS.CONFIG, data);
       },
@@ -1034,6 +1151,7 @@
     collections: FIRESTORE_COLLECTIONS,
     ranks: RANKS,
     permissionsCatalog: PERMISSIONS_CATALOG,
+    devModulesCatalog: DEV_MODULES_CATALOG,
     getDefaultPermissionsForRank: getDefaultPermissionsForRank,
     isFirestoreActive: function () {
       return Boolean(getFirestoreBridge());
@@ -1202,6 +1320,8 @@
       const saved = safeRead(STORAGE_KEYS.CONFIG, DEFAULT_CONFIG);
       const merged = Object.assign({}, DEFAULT_CONFIG, saved, {
         version: BUILD_VERSION,
+        developerMode: Boolean(saved && saved.developerMode),
+        officialModules: Object.assign({}, DEFAULT_CONFIG.officialModules, (saved && saved.officialModules) || {}),
       });
       if (!Array.isArray(merged.brawlInviters) || merged.brawlInviters.length !== 3) {
         merged.brawlInviters = DEFAULT_CONFIG.brawlInviters.slice();
@@ -1236,6 +1356,29 @@
     async getUserById(id) {
       const users = await this.getUsers();
       return users.find(function (u) { return u.id === id; }) || null;
+    },
+
+    async fetchUserByIdWithFallback(id) {
+      const targetId = String(id || '').trim();
+      if (!targetId) return null;
+      const db = getFirestoreBridge();
+      if (db) {
+        try {
+          const docSnap = await db.collection(FIRESTORE_COLLECTIONS.USERS).doc(targetId).get();
+          if (docSnap && docSnap.exists) {
+            const remoteUser = normalizeUser(Object.assign({ id: docSnap.id }, docSnap.data()));
+            const localUsers = safeRead(STORAGE_KEYS.USERS, DEFAULT_USERS).map(normalizeUser);
+            const idx = localUsers.findIndex(function (u) { return u.id === remoteUser.id; });
+            if (idx === -1) localUsers.push(remoteUser);
+            else localUsers[idx] = remoteUser;
+            safeWrite(STORAGE_KEYS.USERS, localUsers);
+            return remoteUser;
+          }
+        } catch (err) {
+          console.warn('[QGDataService] Fallback local ao buscar usuário no Firestore:', err);
+        }
+      }
+      return this.getUserById(targetId);
     },
 
     async getUserByProfileKind(kind) {
@@ -1331,13 +1474,24 @@
           ? 'sophia'
           : params.createdByKind === 'miguel'
           ? 'miguel'
-          : 'papai';
-      const prefix = creatorKind === 'miguel' ? 'MIG' : creatorKind === 'sophia' ? 'SOP' : 'QGP';
+          : params.createdByKind === 'papai'
+          ? 'papai'
+          : 'outro';
+      const rawPrefix =
+        creatorKind === 'miguel'
+          ? 'MIG'
+          : creatorKind === 'sophia'
+          ? 'SOP'
+          : creatorKind === 'papai'
+          ? 'QGP'
+          : slugifyUsername(params.createdByName || 'QGU').toUpperCase().slice(0, 3) || 'QGU';
+      const prefix = rawPrefix.padEnd(3, 'G');
       const randomNum = Math.floor(1000 + Math.random() * 9000);
       const code = prefix + '-' + randomNum;
 
       return this.addItem(FIRESTORE_COLLECTIONS.INVITES, {
         code: code,
+        createdByUserId: params.createdByUserId || '',
         createdByKind: creatorKind,
         createdByName: params.createdByName || 'Integrante',
         guestHintName: (params.guestHintName || '').trim(),

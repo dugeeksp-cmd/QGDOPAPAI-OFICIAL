@@ -1,0 +1,476 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Espaço do Integrante — QG do Papai</title>
+    <meta
+      name="description"
+      content="Página única dinâmica do integrante no QG do Papai carregada via Firebase Firestore com presença online, permissões, salas de chat, galeria, Brawl Stars e módulos liberados."
+    />
+    <link rel="icon" type="image/png" href="assets/imagens/logo-vertical.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Outfit:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="core/css/style.css" />
+    <script type="module" src="core/js/firebase-config.js"></script>
+    <script src="core/js/firebase-service.js" defer></script>
+    <script src="modulos/chat/js/chat-permissions.js" defer></script>
+    <script src="modulos/chat/js/chat-firebase.js" defer></script>
+    <script src="core/js/app.js" defer></script>
+  </head>
+  <body data-page="user">
+    <main class="page-shell">
+      <!-- Barra Superior Padronizada -->
+      <header class="inner-topbar">
+        <a href="lobby.html" class="back-btn tactile">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m15 18-6-6 6-6" />
+          </svg>
+          Lobby
+        </a>
+        <h1 class="inner-topbar__title" id="user-page-title">Espaço do Integrante</h1>
+        <img
+          src="assets/imagens/logo-vertical.png"
+          alt="QG do Papai"
+          class="inner-topbar__logo"
+        />
+      </header>
+
+      <!-- Faixa "Quem está online" em tempo real -->
+      <section class="online-presence-bar" aria-live="polite" aria-label="Quem está online no QG">
+        <div class="online-presence-bar__head">
+          <h2 class="online-presence-bar__title">Quem está online agora</h2>
+        </div>
+        <div id="online-presence-content">
+          <p class="online-presence-bar__empty">Que pena, todos estão offline no momento.</p>
+        </div>
+      </section>
+
+      <!-- Aviso caso o usuário não exista ou não tenha sessão -->
+      <section id="user-not-found-notice" class="panel-card" style="margin-bottom: 18px;" hidden>
+        <h2 class="panel-card__title">Integrante não identificado no QG</h2>
+        <p class="panel-card__subtitle" style="margin-bottom: 14px;">
+          Entre com sua senha na tela inicial ou selecione um usuário válido para carregar os dados do perfil.
+        </p>
+        <a href="index.html" class="btn btn--primary btn--full tactile">Voltar para a tela inicial</a>
+      </section>
+
+      <div id="user-profile-content">
+        <!-- 1. Cartão de Identidade do Perfil -->
+        <section class="profile-hero-card" aria-label="Identidade do perfil">
+          <div class="profile-hero__main">
+            <div class="profile-avatar-frame" id="profile-avatar-frame">👤</div>
+            <div>
+              <h2 class="profile-hero__name" id="profile-display-name">Integrante</h2>
+              <p class="profile-hero__meta" id="profile-meta-line">@usuario</p>
+              <div>
+                <span class="rank-tag rank-tag--recruta" id="profile-rank-badge">★ Recruta</span>
+                <span class="responsible-tag" id="user-responsible-badge" hidden></span>
+              </div>
+            </div>
+          </div>
+          <div class="profile-hero__actions" id="user-hero-actions">
+            <button
+              type="button"
+              id="btn-toggle-edit-profile"
+              class="btn btn--secondary tactile"
+              aria-expanded="false"
+              aria-controls="profile-edit-layer"
+            >
+              ✏️ Editar Perfil / Foto
+            </button>
+            <button
+              type="button"
+              id="btn-toggle-gallery"
+              class="btn btn--secondary tactile"
+              aria-expanded="false"
+              aria-controls="profile-gallery-layer"
+            >
+              🖼️ Galeria
+            </button>
+          </div>
+        </section>
+
+        <!-- Camada Organizada: Editar Perfil e Fotos -->
+        <section id="profile-edit-layer" class="panel-card profile-edit-layer" hidden aria-label="Editar perfil e fotos">
+          <div class="panel-card__header">
+            <div>
+              <h3 class="panel-card__title">Editar Perfil e Fotos</h3>
+              <p class="panel-card__subtitle">Personalize seu nome de exibição, fotos padrão e fotos pessoais</p>
+            </div>
+            <button type="button" id="btn-close-edit-profile" class="btn btn--secondary btn--sm tactile">
+              Fechar
+            </button>
+          </div>
+
+          <div class="profile-edit-sections">
+            <div class="profile-edit-subblock">
+              <h4 class="profile-edit-subblock__title">Meu Nome de Exibição</h4>
+              <p class="profile-edit-subblock__sub">Personalize seu nome no QG (patente controlada pelo Papai)</p>
+              <form id="user-displayname-form">
+                <div class="field-group">
+                  <label class="field-label" for="user-displayname-input">Nome de exibição</label>
+                  <input
+                    id="user-displayname-input"
+                    type="text"
+                    class="field-input"
+                    placeholder="Seu nome no QG"
+                    required
+                  />
+                </div>
+                <button type="submit" class="btn btn--primary btn--full tactile">
+                  Atualizar meu nome
+                </button>
+              </form>
+            </div>
+
+            <div class="profile-edit-subblock">
+              <h4 class="profile-edit-subblock__title">Fotos Padrão do QG</h4>
+              <p class="profile-edit-subblock__sub">Avatares liberados pelo Papai para o seu perfil</p>
+              <div id="user-default-gallery-grid" class="photo-grid"></div>
+            </div>
+
+            <div class="profile-edit-subblock">
+              <h4 class="profile-edit-subblock__title">Minhas Fotos Pessoais</h4>
+              <p class="profile-edit-subblock__sub">Histórico privado visível somente para você</p>
+              <label class="upload-drop-label tactile">
+                <input type="file" id="user-private-photo-file" accept="image/jpeg,image/png,image/webp" />
+                <span>📸 Enviar nova foto pessoal</span>
+              </label>
+              <div id="user-private-gallery-grid" class="photo-grid"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Camada Organizada: Galeria em 3 Blocos -->
+        <section id="profile-gallery-layer" class="panel-card profile-edit-layer" hidden aria-label="Minha Galeria">
+          <div class="panel-card__header">
+            <div>
+              <h3 class="panel-card__title">🖼️ Minha Galeria</h3>
+              <p class="panel-card__subtitle">Fotos de perfil, mídias dos seus chats e outras salas</p>
+            </div>
+            <button type="button" id="btn-close-gallery" class="btn btn--secondary btn--sm tactile">
+              Fechar
+            </button>
+          </div>
+
+          <div class="gallery-blocks-stack">
+            <div class="profile-edit-subblock">
+              <h4 class="profile-edit-subblock__title">1. Fotos de Perfil</h4>
+              <p class="profile-edit-subblock__sub">Fotos pessoais enviadas por você no perfil</p>
+              <div id="profile-gal-profile-grid" class="photo-grid"></div>
+            </div>
+
+            <div class="profile-edit-subblock">
+              <h4 class="profile-edit-subblock__title">2. Mídia por Chat</h4>
+              <p class="profile-edit-subblock__sub">Fotos e vídeos das conversas da família</p>
+              <div id="profile-gal-chat-tabs" class="gallery-tabs-row"></div>
+              <div id="profile-gal-chat-grid" class="photo-grid"></div>
+            </div>
+
+            <div class="profile-edit-subblock">
+              <h4 class="profile-edit-subblock__title">3. Outros Chats</h4>
+              <p class="profile-edit-subblock__sub">Mídias preservadas de outras salas</p>
+              <div id="profile-gal-other-grid" class="photo-grid"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Aprovações Pendentes no Topo (Oculto quando vazio; exibido antes do Google Meet quando houver pedidos) -->
+        <section
+          id="user-approvals-card"
+          class="panel-card top-approvals-card"
+          aria-labelledby="user-approvals-title"
+          hidden
+        >
+          <div class="panel-card__header">
+            <div>
+              <h3 id="user-approvals-title" class="panel-card__title">⏳ Aprovações Pendentes</h3>
+              <p class="panel-card__subtitle" id="user-approvals-subtitle">
+                Cadastros aguardando sua aprovação
+              </p>
+            </div>
+          </div>
+          <div id="user-approvals-list" class="users-list"></div>
+        </section>
+
+        <!-- 2. Botão Google Meet (Oculto quando desligado) -->
+        <a
+          id="profile-meet-banner"
+          href="https://meet.google.com/new"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="meet-banner tactile"
+          hidden
+        >
+          <div class="meet-banner__left">
+            <div class="meet-banner__icon" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M16 13l5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5" />
+                <rect x="2" y="6" width="14" height="12" rx="3" />
+              </svg>
+            </div>
+            <div>
+              <h3 class="meet-banner__title">Papai tá ON no Google Meet 🎥</h3>
+              <p id="profile-meet-subtitle" class="meet-banner__subtitle">
+                Toque para conversar por vídeo com o Papai
+              </p>
+            </div>
+          </div>
+          <span class="meet-banner__cta">Entrar</span>
+        </a>
+
+        <!-- 3. Atalhos Rápidos (Chat e Jogos) -->
+        <section class="shortcuts-row" id="user-shortcuts-row" aria-label="Sistemas da família">
+          <a
+            id="user-chat-link"
+            href="./modulos/chat/chat.html"
+            class="shortcut-card shortcut-card--chat tactile"
+          >
+            <div class="shortcut-card__icon" aria-hidden="true">💬</div>
+            <div>
+              <h3 class="shortcut-card__title">Chat</h3>
+              <p class="shortcut-card__sub">Conversar nas salas do QG</p>
+            </div>
+          </a>
+          <a
+            id="user-jogos-link"
+            href="https://jogos.qgdopapai.com.br"
+            class="shortcut-card shortcut-card--jogos tactile"
+          >
+            <div class="shortcut-card__icon" aria-hidden="true">🎮</div>
+            <div>
+              <h3 class="shortcut-card__title">Jogos</h3>
+              <p class="shortcut-card__sub">jogos.qgdopapai.com.br</p>
+            </div>
+          </a>
+        </section>
+
+        <!-- Módulos em Desenvolvimento / Liberados Oficialmente (oculto por padrão até liberação ou Modo Desenvolvedor) -->
+        <section id="user-dev-modules-section" class="panel-card admin-modules-card" hidden aria-label="Módulos do QG">
+          <div id="user-dev-mode-banner" class="dev-mode-banner" hidden>
+            <span>🛠️ Modo Desenvolvedor ativo — módulos em teste visíveis</span>
+          </div>
+          <div class="panel-card__header">
+            <div>
+              <h3 class="panel-card__title">Módulos do QG</h3>
+              <p class="panel-card__subtitle">Novas áreas disponibilizadas no seu perfil</p>
+            </div>
+          </div>
+          <div id="user-dev-modules-grid" class="admin-modules-grid"></div>
+        </section>
+
+        <!-- 4. Missão do Dia -->
+        <section class="panel-card" style="margin-bottom: 18px;" aria-labelledby="user-mission-title">
+          <div class="panel-card__header">
+            <div>
+              <h3 id="user-mission-title" class="panel-card__title">Missão do Dia</h3>
+              <p class="panel-card__subtitle">Recado do Papai e botão rápido para chamar</p>
+            </div>
+          </div>
+
+          <p id="user-daily-mission" style="margin: 0 0 16px; font-weight: 600; color: var(--text-primary);"></p>
+
+          <button type="button" id="btn-call-papai" class="btn btn--amber btn--full tactile">
+            📣 Chamar o Papai agora
+          </button>
+        </section>
+
+        <!-- 5. Salas de Chat Ativas & Salas Fixas -->
+        <section id="user-chat-rooms-card" class="panel-card chat-rooms-card" aria-labelledby="user-chat-rooms-title">
+          <div class="panel-card__header">
+            <div>
+              <h3 id="user-chat-rooms-title" class="panel-card__title">Salas de Chat Ativas</h3>
+              <p class="panel-card__subtitle">Salas abertas agora e suas salas no QG</p>
+            </div>
+            <button
+              type="button"
+              id="btn-user-open-create-room"
+              class="btn btn--primary btn--sm tactile"
+              hidden
+            >
+              ➕ Criar sala
+            </button>
+          </div>
+
+          <div id="user-create-room-layer" class="create-room-drawer" hidden>
+            <form id="user-create-room-form">
+              <div class="field-group">
+                <label class="field-label" for="user-room-name-input">Nome da nova sala</label>
+                <input
+                  id="user-room-name-input"
+                  type="text"
+                  class="field-input"
+                  placeholder="Ex: Partida Brawl, Bagunça..."
+                  required
+                />
+              </div>
+
+              <label class="perm-check" style="margin-bottom: 12px;">
+                <input type="checkbox" id="user-room-private-check" />
+                <span>🔒 Criar sala privada</span>
+              </label>
+
+              <div id="user-room-members-wrap" class="field-group" hidden>
+                <span class="field-label">Quem pode entrar nesta sala privada?</span>
+                <div id="user-room-members-grid" class="perm-grid"></div>
+              </div>
+
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="submit" class="btn btn--success btn--sm tactile">
+                  Criar e abrir sala
+                </button>
+                <button type="button" id="btn-user-cancel-create-room" class="btn btn--secondary btn--sm tactile">
+                  Cancelar
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <div class="chat-subblock">
+            <h4 class="chat-subblock__title">Online agora</h4>
+            <div id="user-active-chat-rooms">
+              <p class="chat-active-empty">Nenhum chat online no momento</p>
+            </div>
+          </div>
+
+          <div class="chat-subblock">
+            <h4 class="chat-subblock__title">Salas Fixas</h4>
+            <div id="user-fixed-chat-rooms" class="chat-rooms-grid"></div>
+            <div id="user-chat-room-preview" class="chat-room-nav-preview" hidden></div>
+          </div>
+        </section>
+
+        <!-- 6. Brawl Stars, Convites & Controles Delegados -->
+        <div class="panel-grid panel-grid--two-col">
+          <!-- Configurar Senha Brawl Stars -->
+          <section id="user-brawl-pass-card" class="panel-card" aria-labelledby="user-brawl-pass-title" hidden>
+            <div class="panel-card__header">
+              <div>
+                <h3 id="user-brawl-pass-title" class="panel-card__title">⭐ Configurar Senha Brawl Stars</h3>
+                <p class="panel-card__subtitle">
+                  Sua senha independente de 4 caracteres para convidar amigos pelo botão Brawl Stars
+                </p>
+              </div>
+            </div>
+            <form id="user-brawl-pass-form">
+              <div class="field-group">
+                <label class="field-label" for="user-brawl-pass-input">Senha Brawl Stars (4 dígitos)</label>
+                <input
+                  id="user-brawl-pass-input"
+                  type="text"
+                  maxlength="4"
+                  autocomplete="off"
+                  autocapitalize="characters"
+                  class="field-input brawl-code-input"
+                  placeholder="EX: M1G7"
+                  required
+                />
+              </div>
+              <button type="submit" class="btn btn--amber btn--full tactile">
+                Salvar senha Brawl Stars
+              </button>
+            </form>
+          </section>
+
+          <!-- Convites do Usuário -->
+          <section id="user-invite-card" class="panel-card" aria-labelledby="user-invite-title" hidden>
+            <div class="panel-card__header">
+              <div>
+                <h3 id="user-invite-title" class="panel-card__title">Convidar para o QG</h3>
+                <p class="panel-card__subtitle">
+                  Quem entrar pelo seu convite precisa da aprovação do Papai ou do Responsável
+                </p>
+              </div>
+            </div>
+            <form id="user-create-invite-form">
+              <div class="field-group">
+                <label class="field-label" for="user-invite-guest-hint">Nome do amigo(a) ou familiar (opcional)</label>
+                <input
+                  id="user-invite-guest-hint"
+                  type="text"
+                  class="field-input"
+                  placeholder="Ex: Lucas, Vovó..."
+                />
+              </div>
+              <button type="submit" class="btn btn--primary btn--full tactile">
+                🎟️ Gerar convite
+              </button>
+            </form>
+            <div id="user-latest-invite-box" class="invite-code-box" hidden>
+              <div>
+                <span style="display:block;font-size:12px;font-weight:700;color:var(--text-muted);">Código gerado</span>
+                <span id="user-latest-invite-code" class="invite-code-value">QGU-0000</span>
+              </div>
+              <a id="user-link-test-invite" href="index.html" class="btn btn--primary btn--sm tactile">
+                Abrir cadastro
+              </a>
+            </div>
+            <div id="user-invites-list" class="users-list" style="margin-top: 12px;"></div>
+          </section>
+
+          <!-- Controles Rápidos Delegados (toggleMeet / editMission) -->
+          <section id="user-quick-controls-card" class="panel-card" aria-labelledby="user-quick-controls-title" hidden>
+            <div class="panel-card__header">
+              <div>
+                <h3 id="user-quick-controls-title" class="panel-card__title">Controles Liberados pelo General</h3>
+                <p class="panel-card__subtitle">Atalhos ativos conforme suas permissões</p>
+              </div>
+            </div>
+            <div id="user-quick-meet-wrap" class="toggle-row" hidden>
+              <div class="toggle-row__info">
+                <strong>Papai tá ON no Google Meet</strong>
+                <span>Ativar / desativar botão no Lobby</span>
+              </div>
+              <label class="switch" aria-label="Ativar ou desativar Google Meet">
+                <input type="checkbox" id="user-quick-meet-active" />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+            <form id="user-quick-mission-form" hidden>
+              <div class="field-group">
+                <label class="field-label" for="user-quick-mission-input">Editar Missão / Aviso do Dia</label>
+                <textarea id="user-quick-mission-input" class="field-textarea" required></textarea>
+              </div>
+              <button type="submit" class="btn btn--primary btn--full tactile">
+                Atualizar Missão do Dia
+              </button>
+            </form>
+          </section>
+        </div>
+      </div>
+
+      <!-- Rodapé Compacto -->
+      <footer class="compact-footer">
+        <div class="compact-footer__left">
+          <img
+            src="assets/imagens/logo-vertical.png"
+            alt="Logo QG do Papai"
+            class="footer-logo-compact"
+          />
+          <span>Feito com muito amor pelo Papai ❤️</span>
+        </div>
+        <a href="validacao.html" class="version-link tactile">versao_v2.0</a>
+      </footer>
+    </main>
+
+    <!-- Botão Flutuante Global "versao_v2.0" -->
+    <a
+      href="validacao.html"
+      class="floating-version-btn tactile"
+      aria-label="Abrir checklist de validação versao_v2.0"
+    >
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M9 11l3 3L22 4" />
+        <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+      </svg>
+      <span>versao_v2.0</span>
+    </a>
+
+    <div id="toast-banner" class="toast-banner" role="status" aria-live="polite"></div>
+  </body>
+</html>

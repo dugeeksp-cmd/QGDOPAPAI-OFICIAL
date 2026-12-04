@@ -3093,3 +3093,257 @@ textarea {
   margin-top: 8px;
 }
 
+/* ==========================================================================
+   11. Build versao_v2.0 — Meet Compacto Expansível, Novos Módulos,
+       Modo Desenvolvedor, Aprovações no Topo e Sanfonas Aninhadas
+   ========================================================================== */
+.shortcuts-row--three {
+  grid-template-columns: 1fr 1fr;
+}
+
+.shortcuts-row--three .shortcut-card--meet {
+  grid-column: 1 / -1;
+}
+
+@media (min-width: 640px) {
+  .shortcuts-row--three {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .shortcuts-row--three .shortcut-card--meet {
+    grid-column: auto;
+  }
+}
+
+.shortcut-card--meet {
+  width: 100%;
+  border: none;
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 180ms var(--ease-out), transform 140ms var(--ease-out);
+}
+
+.shortcut-card--meet.is-on {
+  background: linear-gradient(135deg, #059669 0%, #047857 100%);
+}
+
+.shortcut-card--meet.is-off {
+  background: linear-gradient(135deg, #64748b 0%, #475569 100%);
+}
+
+.meet-expand-drawer {
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border-hairline);
+  border-radius: var(--radius-lg);
+  padding: 16px;
+  margin: -6px 0 18px;
+  box-shadow: var(--shadow-card);
+}
+
+.meet-expand-drawer[hidden] {
+  display: none !important;
+}
+
+.meet-expand-drawer__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.meet-expand-drawer__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.meet-expand-drawer__actions .meet-enter-btn {
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+}
+
+.meet-expand-drawer__form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+@media (min-width: 560px) {
+  .meet-expand-drawer__form {
+    flex-direction: row;
+    align-items: center;
+  }
+}
+
+/* Aprovações no Topo (oculto quando vazio) */
+.top-approvals-card {
+  margin-bottom: 18px;
+  border: 1.5px solid #f59e0b;
+  background: #fffbeb;
+}
+
+.top-approvals-card[hidden] {
+  display: none !important;
+}
+
+/* Novos Botões na Administração (Financeiro, Atividades Escolares, Tarefas Diárias, Rotinas) */
+.admin-modules-card {
+  margin-bottom: 18px;
+}
+
+.admin-modules-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+@media (min-width: 640px) {
+  .admin-modules-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+.admin-module-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 76px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 160ms var(--ease-out), background-color 160ms var(--ease-out);
+}
+
+.admin-module-btn:hover {
+  border-color: var(--brand-blue);
+  background: #eff6ff;
+}
+
+.admin-module-btn__icon {
+  font-size: 22px;
+  line-height: 1;
+}
+
+.admin-module-btn__title {
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.2;
+}
+
+.admin-module-btn__sub {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  line-height: 1.25;
+}
+
+/* Modo Desenvolvedor no Menu Admin e Página do Usuário */
+.admin-nav-btn--dev {
+  border: 1px dashed #cbd5e1;
+}
+
+.admin-nav-btn--dev.is-active {
+  background: linear-gradient(135deg, #0f766e 0%, #0d9488 100%);
+  border-color: #0d9488;
+  color: #ffffff;
+}
+
+.dev-mode-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: #ecfeff;
+  border: 1px dashed #0891b2;
+  color: #0e7490;
+  font-size: 13px;
+  font-weight: 700;
+  margin-bottom: 12px;
+}
+
+/* Sanfonas Internas Aninhadas na Validação */
+.qa-nested-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.qa-sub-layer {
+  border: 1.5px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  overflow: hidden;
+}
+
+.qa-sub-layer.is-all-ok {
+  border-color: var(--meet-green);
+}
+
+.qa-sub-header {
+  width: 100%;
+  min-height: 54px;
+  padding: 12px 14px;
+  border: none;
+  background: #ffffff;
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.qa-sub-layer.is-all-ok .qa-sub-header {
+  background: #ecfdf5;
+  color: #065f46;
+}
+
+.qa-sub-header__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.qa-sub-header__sub {
+  margin: 2px 0 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.qa-sub-layer.is-all-ok .qa-sub-header__sub {
+  color: #047857;
+}
+
+.qa-sub-body {
+  display: none;
+  padding: 12px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.qa-sub-layer.is-open .qa-sub-body {
+  display: block;
+}
+
+.qa-sub-layer.is-open .qa-chevron {
+  transform: rotate(180deg);
+}

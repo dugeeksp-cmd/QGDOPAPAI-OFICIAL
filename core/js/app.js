@@ -185,17 +185,40 @@
   }
 
   // =========================================================================
-  // Helper Global: Controle Direto do Google Meet (Papai / Admin)
+  // Helper Global: Botão Compacto Expansível do Google Meet (Papai / Admin)
   // =========================================================================
   function bindDirectMeetAdminBlock(service, els) {
-    if (!els || !els.blockEl) return { sync: function () {} };
+    if (!els || (!els.blockEl && !els.compactBtn)) return { sync: function () {}, setOpen: function () {} };
+
+    function setDrawerOpen(open) {
+      if (els.drawerEl) {
+        els.drawerEl.hidden = !open;
+      }
+      if (els.compactBtn) {
+        els.compactBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      }
+      if (open && els.drawerEl) {
+        els.drawerEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    }
 
     function sync(config) {
       const isOn = Boolean(config && config.meetActive);
       const rawUrl = config && config.meetUrl ? String(config.meetUrl).trim() : '';
       const safeUrl = sanitizeSafeUrl(rawUrl);
 
-      els.blockEl.classList.toggle('is-off', !isOn);
+      if (els.blockEl) {
+        els.blockEl.classList.toggle('is-off', !isOn);
+      }
+
+      if (els.compactBtn) {
+        els.compactBtn.classList.toggle('is-on', isOn);
+        els.compactBtn.classList.toggle('is-off', !isOn);
+      }
+
+      if (els.compactStatusEl) {
+        els.compactStatusEl.textContent = isOn ? 'Ligado · Configurar' : 'Desligado · Configurar';
+      }
 
       if (els.toggleBtn) {
         els.toggleBtn.classList.toggle('is-on', isOn);
@@ -206,7 +229,7 @@
 
       if (els.subtitleEl) {
         els.subtitleEl.textContent = isOn
-          ? 'Ligado · Visível para os filhos entrarem agora'
+          ? 'Ligado · Visível para os usuários entrarem agora'
           : 'Desligado · Oculto nas páginas dos usuários';
       }
 
@@ -218,6 +241,19 @@
       if (els.urlInput && document.activeElement !== els.urlInput) {
         els.urlInput.value = rawUrl;
       }
+    }
+
+    if (els.compactBtn) {
+      els.compactBtn.addEventListener('click', function () {
+        const isCurrentlyClosed = els.drawerEl ? els.drawerEl.hidden : true;
+        setDrawerOpen(isCurrentlyClosed);
+      });
+    }
+
+    if (els.closeBtn) {
+      els.closeBtn.addEventListener('click', function () {
+        setDrawerOpen(false);
+      });
     }
 
     if (els.toggleBtn) {
@@ -251,11 +287,64 @@
           return;
         }
         await service.saveGlobalConfig({ meetUrl: safeUrl });
-        showToast('Link do Google Meet salvo!', 'success');
+        setDrawerOpen(false);
+        showToast('Link do Google Meet salvo e aplicado!', 'success');
       });
     }
 
-    return { sync: sync };
+    return { sync: sync, setOpen: setDrawerOpen };
+  }
+
+  // =========================================================================
+  // Helper Global: Módulos em Desenvolvimento / Liberados Oficialmente
+  // =========================================================================
+  function renderDevModulesSection(service, config, sectionEl, bannerEl, gridEl, shouldDisplay) {
+    if (!sectionEl || !gridEl) return;
+    if (!shouldDisplay) {
+      sectionEl.hidden = true;
+      return;
+    }
+
+    const devOn = Boolean(config && config.developerMode);
+    const official = (config && config.officialModules) || {};
+    const catalog = Array.isArray(service.devModulesCatalog) ? service.devModulesCatalog : [];
+    const visibleModules = catalog.filter(function (mod) {
+      return devOn || Boolean(official[mod.key]);
+    });
+
+    if (visibleModules.length === 0) {
+      sectionEl.hidden = true;
+      return;
+    }
+
+    sectionEl.hidden = false;
+    if (bannerEl) bannerEl.hidden = !devOn;
+
+    gridEl.innerHTML = '';
+    visibleModules.forEach(function (mod) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'admin-module-btn tactile';
+      btn.innerHTML =
+        '<span class="admin-module-btn__icon" aria-hidden="true">' +
+        escapeHtml(mod.icon) +
+        '</span>' +
+        '<span class="admin-module-btn__title">' +
+        escapeHtml(mod.label) +
+        '</span>' +
+        '<span class="admin-module-btn__sub">' +
+        escapeHtml(devOn && !official[mod.key] ? 'Em teste · Modo Desenvolvedor' : mod.sub) +
+        '</span>';
+      btn.addEventListener('click', function () {
+        showToast(
+          devOn && !official[mod.key]
+            ? 'Módulo ' + mod.label + ' em teste (Modo Desenvolvedor).'
+            : 'Módulo ' + mod.label + ' liberado no QG.',
+          'success'
+        );
+      });
+      gridEl.appendChild(btn);
+    });
   }
 
   // =========================================================================
@@ -1265,15 +1354,23 @@
     const adminBtn = document.getElementById('lobby-admin-btn');
     const personalPageBtn = document.getElementById('lobby-personal-page-btn');
 
-    const meetAdminBlock = document.getElementById('lobby-meet-admin-block');
+    const meetCompactBtn = document.getElementById('lobby-meet-compact-btn');
+    const meetDrawerEl = document.getElementById('lobby-meet-expand-drawer');
     const directMeetController = bindDirectMeetAdminBlock(service, {
-      blockEl: meetAdminBlock,
+      compactBtn: meetCompactBtn,
+      compactStatusEl: document.getElementById('lobby-meet-compact-status'),
+      drawerEl: meetDrawerEl,
+      closeBtn: document.getElementById('lobby-meet-close-btn'),
       subtitleEl: document.getElementById('lobby-meet-admin-subtitle'),
       toggleBtn: document.getElementById('lobby-direct-meet-toggle'),
       enterLink: document.getElementById('lobby-direct-meet-enter'),
       form: document.getElementById('lobby-direct-meet-form'),
       urlInput: document.getElementById('lobby-direct-meet-url'),
     });
+
+    const devModulesSection = document.getElementById('lobby-dev-modules-section');
+    const devModeBanner = document.getElementById('lobby-dev-mode-banner');
+    const devModulesGrid = document.getElementById('lobby-dev-modules-grid');
 
     const meetBanner = document.getElementById('lobby-meet-banner');
     const meetSubtitle = document.getElementById('lobby-meet-subtitle');
@@ -1385,6 +1482,7 @@
 
       const mine = (currentInvites || [])
         .filter(function (inv) {
+          if (inv.createdByUserId && inv.createdByUserId === currentUser.id) return true;
           if (currentUser.profileKind === 'miguel' || currentUser.profileKind === 'sophia') {
             return inv.createdByKind === currentUser.profileKind;
           }
@@ -1434,10 +1532,16 @@
       const isResponsible =
         (Boolean(currentUser.isResponsible) || Boolean(perms.approvePending)) &&
         Boolean(currentUser.responsibleFor);
-      const showApprovals = canApproveAny || isResponsible;
+      const pendingUsers = (currentUsers || []).filter(function (u) {
+        return u.approvalStatus === 'pending' && service.canUserApprovePending(currentUser, u);
+      });
+      const showApprovals = (canApproveAny || isResponsible) && pendingUsers.length > 0;
 
       approvalsCard.hidden = !showApprovals;
-      if (!showApprovals) return;
+      if (!showApprovals) {
+        approvalsListEl.innerHTML = '';
+        return;
+      }
 
       if (approvalsSubtitle) {
         approvalsSubtitle.textContent = canApproveAny
@@ -1446,16 +1550,6 @@
             formatChildLabel(currentUser.responsibleFor) +
             ', você aprova convites vinculados a ' +
             formatChildLabel(currentUser.responsibleFor);
-      }
-
-      const pendingUsers = (currentUsers || []).filter(function (u) {
-        return u.approvalStatus === 'pending' && service.canUserApprovePending(currentUser, u);
-      });
-
-      if (pendingUsers.length === 0) {
-        approvalsListEl.innerHTML =
-          '<p style="margin:0;font-size:14px;color:var(--text-muted);">Nenhum cadastro aguardando sua aprovação no momento.</p>';
-        return;
       }
 
       approvalsListEl.innerHTML = '';
@@ -1584,9 +1678,9 @@
       if (adminBtn) adminBtn.hidden = !isPapai;
 
       if (personalPageBtn) {
-        if (currentUser.profileKind === 'miguel' || currentUser.profileKind === 'sophia') {
+        if (!isPapai) {
           personalPageBtn.hidden = false;
-          personalPageBtn.href = currentUser.profileKind === 'miguel' ? 'miguel.html' : 'sophia.html';
+          personalPageBtn.href = 'usuario.html?uid=' + encodeURIComponent(currentUser.id);
         } else {
           personalPageBtn.hidden = true;
         }
@@ -1608,7 +1702,8 @@
           encodeURIComponent(currentUser.rank);
       }
       if (shortcutsRow) {
-        shortcutsRow.hidden = !allowChat && !allowJogos;
+        shortcutsRow.hidden = !isPapai && !allowChat && !allowJogos;
+        shortcutsRow.classList.toggle('shortcuts-row--three', Boolean(isPapai && (allowChat || allowJogos)));
       }
 
       if (callPapaiBtn) {
@@ -1627,6 +1722,14 @@
       renderApprovalsSection();
       renderQuickControls();
       syncLobbyMeetDisplay();
+      renderDevModulesSection(
+        service,
+        currentConfig,
+        devModulesSection,
+        devModeBanner,
+        devModulesGrid,
+        Boolean(currentUser && !isPapai)
+      );
       editProfileController.refresh();
       lobbyGalleryController.refresh();
       chatRoomsController.render(currentChatRooms, currentUser, currentUsers);
@@ -1636,10 +1739,12 @@
       if (!currentConfig) return;
       const isPapai = currentUser && (currentUser.rank === 'General' || currentUser.profileKind === 'papai');
 
-      if (meetAdminBlock) {
-        meetAdminBlock.hidden = !isPapai;
+      if (meetCompactBtn) {
+        meetCompactBtn.hidden = !isPapai;
         if (isPapai) {
           directMeetController.sync(currentConfig);
+        } else {
+          directMeetController.setOpen(false);
         }
       }
 
@@ -1701,6 +1806,7 @@
         event.preventDefault();
         if (!currentUser) return;
         const invite = await service.createInvite({
+          createdByUserId: currentUser.id,
           createdByKind: currentUser.profileKind,
           createdByName: currentUser.displayName,
           guestHintName: inviteGuestHintInput ? inviteGuestHintInput.value : '',
@@ -1748,6 +1854,15 @@
       }
       syncLobbyMeetDisplay();
       renderQuickControls();
+      const isPapai = currentUser && (currentUser.rank === 'General' || currentUser.profileKind === 'papai');
+      renderDevModulesSection(
+        service,
+        currentConfig,
+        devModulesSection,
+        devModeBanner,
+        devModulesGrid,
+        Boolean(currentUser && !isPapai)
+      );
     });
 
     service.subscribeToUsers(function (users) {
@@ -1830,11 +1945,7 @@
       }
     }
 
-    if (profileKey === 'papai') {
-      initPapaiAdminLogic(service, renderHeroAndStatus);
-    } else {
-      initChildProfileLogic(service, profileKey, renderHeroAndStatus);
-    }
+    initPapaiAdminLogic(service, renderHeroAndStatus);
   }
 
   // -------------------------------------------------------------------------
@@ -1844,6 +1955,11 @@
     const hamburgerBtn = document.getElementById('btn-admin-hamburger');
     const hamburgerDrawer = document.getElementById('admin-hamburger-drawer');
     const navPendingCountEl = document.getElementById('nav-pending-count');
+    const btnAdminDevMode = document.getElementById('btn-admin-dev-mode');
+    const btnAdminPreviewUser = document.getElementById('btn-admin-preview-user');
+
+    const topApprovalsCard = document.getElementById('papai-top-approvals-card');
+    const topApprovalsListEl = document.getElementById('papai-top-approvals-list');
 
     const configForm = document.getElementById('papai-config-form');
     const onlineStatusSelect = document.getElementById('papai-online-status');
@@ -1906,7 +2022,10 @@
     const revealedPasswords = new Set();
 
     const papaiDirectMeetController = bindDirectMeetAdminBlock(service, {
-      blockEl: document.getElementById('papai-meet-admin-block'),
+      compactBtn: document.getElementById('papai-meet-compact-btn'),
+      compactStatusEl: document.getElementById('papai-meet-compact-status'),
+      drawerEl: document.getElementById('papai-meet-expand-drawer'),
+      closeBtn: document.getElementById('papai-meet-close-btn'),
       subtitleEl: document.getElementById('profile-meet-subtitle'),
       toggleBtn: document.getElementById('papai-direct-meet-toggle'),
       enterLink: document.getElementById('papai-direct-meet-enter'),
@@ -1948,6 +2067,29 @@
       }
     );
 
+    function syncPreviewUserLink(config) {
+      const devOn = Boolean(config && config.developerMode);
+      if (btnAdminDevMode) {
+        btnAdminDevMode.classList.toggle('is-active', devOn);
+        btnAdminDevMode.setAttribute('aria-pressed', devOn ? 'true' : 'false');
+        const labelSpan = btnAdminDevMode.querySelector('span');
+        if (labelSpan) {
+          labelSpan.textContent = devOn
+            ? '🛠️ Modo Desenvolvedor: Ativado'
+            : '🛠️ Modo Desenvolvedor: Off';
+        }
+      }
+      if (btnAdminPreviewUser) {
+        btnAdminPreviewUser.hidden = !devOn;
+        const firstMember = (currentUsers || []).find(function (u) {
+          return u.profileKind !== 'papai' && u.approvalStatus === 'approved';
+        });
+        btnAdminPreviewUser.href = firstMember
+          ? 'usuario.html?uid=' + encodeURIComponent(firstMember.id)
+          : 'usuario.html?mode=visitante';
+      }
+    }
+
     function switchAdminSection(sectionKey) {
       const panels = document.querySelectorAll('.admin-section-panel');
       panels.forEach(function (panel) {
@@ -1959,7 +2101,7 @@
       });
 
       if (hamburgerDrawer) {
-        hamburgerDrawer.querySelectorAll('.admin-nav-btn').forEach(function (btn) {
+        hamburgerDrawer.querySelectorAll('.admin-nav-btn[data-admin-section]').forEach(function (btn) {
           btn.classList.toggle('is-active', btn.dataset.adminSection === sectionKey);
         });
       }
@@ -1975,11 +2117,33 @@
       hamburgerDrawer.addEventListener('click', function (event) {
         const btn = event.target.closest('.admin-nav-btn');
         if (!btn) return;
+        if (!btn.dataset.adminSection) return;
         switchAdminSection(btn.dataset.adminSection);
         hamburgerDrawer.hidden = true;
         hamburgerBtn.setAttribute('aria-expanded', 'false');
       });
     }
+
+    if (btnAdminDevMode) {
+      btnAdminDevMode.addEventListener('click', async function () {
+        const cfg = await service.getGlobalConfig();
+        const nextDev = !Boolean(cfg && cfg.developerMode);
+        await service.saveGlobalConfig({ developerMode: nextDev });
+        showToast(
+          nextDev
+            ? 'Modo Desenvolvedor ativado! Módulos em teste visíveis na página do usuário.'
+            : 'Modo Desenvolvedor desativado.',
+          'success'
+        );
+      });
+    }
+
+    document.querySelectorAll('.js-admin-module-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        const label = btn.getAttribute('data-module-label') || btn.textContent.trim();
+        showToast('Módulo ' + label + ' pronto na estrutura inicial da Administração.', 'success');
+      });
+    });
 
     switchAdminSection('users');
 
@@ -2243,6 +2407,7 @@
       const papaiUser = currentUsers.find(function (u) { return u.profileKind === 'papai'; });
       renderHeroAndStatus(papaiUser, config);
       papaiDirectMeetController.sync(config);
+      syncPreviewUserLink(config);
 
       if (onlineStatusSelect) onlineStatusSelect.value = config.papaiOnlineStatus || 'online';
       if (meetActiveInput) {
@@ -2472,11 +2637,70 @@
       });
     }
 
+    function createPapaiApprovalRow(u, papaiUser) {
+      const row = document.createElement('div');
+      row.className = 'invite-row';
+
+      const title = document.createElement('strong');
+      title.textContent = u.displayName + ' (@' + u.username + ')';
+
+      const sub = document.createElement('span');
+      sub.style.fontSize = '13px';
+      sub.style.color = 'var(--text-muted)';
+      sub.textContent =
+        u.sex +
+        (u.signupOrigin === 'brawl_stars'
+          ? ' · ⭐ Brawl Stars (convidado por ' +
+            (u.brawlInviterName || formatChildLabel(u.invitedBy)) +
+            ')'
+          : ' · Convidado por ' + formatChildLabel(u.invitedBy));
+
+      const actions = document.createElement('div');
+      actions.style.display = 'flex';
+      actions.style.gap = '8px';
+
+      const approveBtn = document.createElement('button');
+      approveBtn.type = 'button';
+      approveBtn.className = 'btn btn--success btn--sm tactile';
+      approveBtn.textContent = 'Aprovar';
+      approveBtn.addEventListener('click', async function () {
+        await service.approvePendingUser(u.id, papaiUser);
+        showToast(u.displayName + ' aprovado(a) no QG!', 'success');
+      });
+
+      const rejectBtn = document.createElement('button');
+      rejectBtn.type = 'button';
+      rejectBtn.className = 'btn btn--danger-outline btn--sm tactile';
+      rejectBtn.textContent = 'Recusar';
+      rejectBtn.addEventListener('click', async function () {
+        await service.rejectPendingUser(u.id, papaiUser);
+        showToast('Cadastro recusado.', 'success');
+      });
+
+      actions.appendChild(approveBtn);
+      actions.appendChild(rejectBtn);
+
+      row.appendChild(title);
+      row.appendChild(sub);
+      row.appendChild(actions);
+      return row;
+    }
+
     function renderPapaiApprovals(users, papaiUser) {
       const pending = (users || []).filter(function (u) { return u.approvalStatus === 'pending'; });
       if (navPendingCountEl) navPendingCountEl.textContent = String(pending.length);
-      if (!approvalsListEl) return;
 
+      if (topApprovalsCard) {
+        topApprovalsCard.hidden = pending.length === 0;
+      }
+      if (topApprovalsListEl) {
+        topApprovalsListEl.innerHTML = '';
+        pending.forEach(function (u) {
+          topApprovalsListEl.appendChild(createPapaiApprovalRow(u, papaiUser));
+        });
+      }
+
+      if (!approvalsListEl) return;
       if (pending.length === 0) {
         approvalsListEl.innerHTML =
           '<p style="margin:0;font-size:14px;color:var(--text-muted);">Nenhum convite aguardando aprovação.</p>';
@@ -2485,52 +2709,7 @@
 
       approvalsListEl.innerHTML = '';
       pending.forEach(function (u) {
-        const row = document.createElement('div');
-        row.className = 'invite-row';
-
-        const title = document.createElement('strong');
-        title.textContent = u.displayName + ' (@' + u.username + ')';
-
-        const sub = document.createElement('span');
-        sub.style.fontSize = '13px';
-        sub.style.color = 'var(--text-muted)';
-        sub.textContent =
-          u.sex +
-          (u.signupOrigin === 'brawl_stars'
-            ? ' · ⭐ Brawl Stars (convidado por ' +
-              (u.brawlInviterName || formatChildLabel(u.invitedBy)) +
-              ')'
-            : ' · Convidado por ' + formatChildLabel(u.invitedBy));
-
-        const actions = document.createElement('div');
-        actions.style.display = 'flex';
-        actions.style.gap = '8px';
-
-        const approveBtn = document.createElement('button');
-        approveBtn.type = 'button';
-        approveBtn.className = 'btn btn--success btn--sm tactile';
-        approveBtn.textContent = 'Aprovar';
-        approveBtn.addEventListener('click', async function () {
-          await service.approvePendingUser(u.id, papaiUser);
-          showToast(u.displayName + ' aprovado(a) no QG!', 'success');
-        });
-
-        const rejectBtn = document.createElement('button');
-        rejectBtn.type = 'button';
-        rejectBtn.className = 'btn btn--danger-outline btn--sm tactile';
-        rejectBtn.textContent = 'Recusar';
-        rejectBtn.addEventListener('click', async function () {
-          await service.rejectPendingUser(u.id, papaiUser);
-          showToast('Cadastro recusado.', 'success');
-        });
-
-        actions.appendChild(approveBtn);
-        actions.appendChild(rejectBtn);
-
-        row.appendChild(title);
-        row.appendChild(sub);
-        row.appendChild(actions);
-        approvalsListEl.appendChild(row);
+        approvalsListEl.appendChild(createPapaiApprovalRow(u, papaiUser));
       });
     }
 
@@ -2655,6 +2834,14 @@
 
         actions.appendChild(editBtn);
 
+        if (user.profileKind !== 'papai' && user.approvalStatus !== 'pending') {
+          const openUserLink = document.createElement('a');
+          openUserLink.href = 'usuario.html?uid=' + encodeURIComponent(user.id);
+          openUserLink.className = 'btn btn--secondary btn--sm tactile';
+          openUserLink.textContent = 'Abrir página';
+          actions.appendChild(openUserLink);
+        }
+
         if (user.profileKind !== 'papai') {
           const delBtn = document.createElement('button');
           delBtn.type = 'button';
@@ -2693,6 +2880,7 @@
       const papaiUser = currentUsers.find(function (u) { return u.profileKind === 'papai'; });
       renderHeroAndStatus(papaiUser, currentConfig);
       renderPapaiApprovals(currentUsers, papaiUser);
+      syncPreviewUserLink(currentConfig);
 
       if (papaiUser && papaiBrawlPassInput && document.activeElement !== papaiBrawlPassInput) {
         papaiBrawlPassInput.value = papaiUser.brawlPassword || '2026';
@@ -3546,53 +3734,114 @@
     }
   }
 
-  // -------------------------------------------------------------------------
-  // 3B. Lógica de Miguel e Sophia (Tenente / Capitão + Convites + Brawl Stars)
-  // -------------------------------------------------------------------------
-  function initChildProfileLogic(service, profileKind, renderHeroAndStatus) {
-    const unregisteredNotice = document.getElementById('child-unregistered-notice');
-    const contentWrap = document.getElementById('child-profile-content');
-    const missionEl = document.getElementById('child-daily-mission');
+  // =========================================================================
+  // 3B. Página Única Dinâmica de Usuário via Firestore (usuario.html)
+  // Atende Miguel, Sophia, novos usuários, duplicados e visitantes/convidados.
+  // =========================================================================
+  function initUserPage(service) {
+    const urlParams = new URLSearchParams(global.location.search || '');
+    const rawUidParam = (urlParams.get('uid') || urlParams.get('user') || urlParams.get('id') || '').trim();
+    const modeParam = (urlParams.get('mode') || '').trim().toLowerCase();
+    const isVisitorMode = modeParam === 'visitante' || rawUidParam === 'visitante';
+    const resolvedTargetUid = isVisitorMode ? 'visitante' : rawUidParam || service.getSessionUserId() || '';
+
+    const pageTitleEl = document.getElementById('user-page-title');
+    const notFoundNotice = document.getElementById('user-not-found-notice');
+    const contentWrap = document.getElementById('user-profile-content');
+
+    const avatarFrameEl = document.getElementById('profile-avatar-frame');
+    const displayNameEl = document.getElementById('profile-display-name');
+    const metaLineEl = document.getElementById('profile-meta-line');
+    const rankBadgeEl = document.getElementById('profile-rank-badge');
+    const respBadgeEl = document.getElementById('user-responsible-badge');
+    const heroActionsEl = document.getElementById('user-hero-actions');
+
+    const approvalsCard = document.getElementById('user-approvals-card');
+    const approvalsSubtitle = document.getElementById('user-approvals-subtitle');
+    const approvalsListEl = document.getElementById('user-approvals-list');
+
+    const meetBannerEl = document.getElementById('profile-meet-banner');
+    const shortcutsRow = document.getElementById('user-shortcuts-row');
+    const chatLink = document.getElementById('user-chat-link');
+    const jogosLink = document.getElementById('user-jogos-link');
+
+    const devModulesSection = document.getElementById('user-dev-modules-section');
+    const devModeBanner = document.getElementById('user-dev-mode-banner');
+    const devModulesGrid = document.getElementById('user-dev-modules-grid');
+
+    const missionEl = document.getElementById('user-daily-mission');
     const callPapaiBtn = document.getElementById('btn-call-papai');
-    const chatLink = document.getElementById('child-chat-link');
-    const jogosLink = document.getElementById('child-jogos-link');
 
-    const childBrawlPassCard = document.getElementById('child-brawl-pass-card');
-    const childBrawlPassForm = document.getElementById('child-brawl-pass-form');
-    const childBrawlPassInput = document.getElementById('child-brawl-pass-input');
+    const userBrawlPassCard = document.getElementById('user-brawl-pass-card');
+    const userBrawlPassForm = document.getElementById('user-brawl-pass-form');
+    const userBrawlPassInput = document.getElementById('user-brawl-pass-input');
 
-    const childInviteCard = document.getElementById('child-invite-card');
-    const childInviteForm = document.getElementById('child-create-invite-form');
-    const childInviteHintInput = document.getElementById('child-invite-guest-hint');
-    const childLatestInviteBox = document.getElementById('child-latest-invite-box');
-    const childLatestInviteCode = document.getElementById('child-latest-invite-code');
-    const childLinkTestInvite = document.getElementById('child-link-test-invite');
-    const childInvitesList = document.getElementById('child-invites-list');
+    const userInviteCard = document.getElementById('user-invite-card');
+    const userInviteForm = document.getElementById('user-create-invite-form');
+    const userInviteHintInput = document.getElementById('user-invite-guest-hint');
+    const userLatestInviteBox = document.getElementById('user-latest-invite-box');
+    const userLatestInviteCode = document.getElementById('user-latest-invite-code');
+    const userLinkTestInvite = document.getElementById('user-link-test-invite');
+    const userInvitesList = document.getElementById('user-invites-list');
+
+    const quickControlsCard = document.getElementById('user-quick-controls-card');
+    const quickMeetWrap = document.getElementById('user-quick-meet-wrap');
+    const quickMeetActiveInput = document.getElementById('user-quick-meet-active');
+    const quickMissionForm = document.getElementById('user-quick-mission-form');
+    const quickMissionInput = document.getElementById('user-quick-mission-input');
 
     let currentConfig = null;
     let currentUser = null;
+    let fetchedFallbackUser = null;
     let allUsersCache = [];
     let defaultGallery = [];
     let currentChatRooms = [];
     let currentInvites = [];
 
-    const childEditProfileController = bindProfileEditLayer(
+    function createVisitorProfile() {
+      return {
+        id: 'visitante',
+        profileKind: 'visitante',
+        username: 'visitante',
+        displayName: 'Visitante do QG',
+        sex: 'Masculino',
+        rank: 'Recruta',
+        approvalStatus: 'approved',
+        isVisitor: true,
+        permissions: {
+          chat: false,
+          jogos: true,
+          createRooms: false,
+          inviteUsers: false,
+          approvePending: false,
+          configBrawlPassword: false,
+          toggleMeet: false,
+          editMission: false,
+        },
+      };
+    }
+
+    bindOnlinePresenceBar(service, function () {
+      return currentUser && !currentUser.isVisitor ? currentUser : null;
+    });
+
+    const userEditProfileController = bindProfileEditLayer(
       service,
       {
         toggleBtn: document.getElementById('btn-toggle-edit-profile'),
         closeBtn: document.getElementById('btn-close-edit-profile'),
         layerEl: document.getElementById('profile-edit-layer'),
-        displayNameForm: document.getElementById('child-displayname-form'),
-        displayNameInput: document.getElementById('child-displayname-input'),
-        defaultGalleryGrid: document.getElementById('child-default-gallery-grid'),
-        privateFileInput: document.getElementById('child-private-photo-file'),
-        privateGalleryGrid: document.getElementById('child-private-gallery-grid'),
+        displayNameForm: document.getElementById('user-displayname-form'),
+        displayNameInput: document.getElementById('user-displayname-input'),
+        defaultGalleryGrid: document.getElementById('user-default-gallery-grid'),
+        privateFileInput: document.getElementById('user-private-photo-file'),
+        privateGalleryGrid: document.getElementById('user-private-gallery-grid'),
       },
-      function () { return currentUser; },
+      function () { return currentUser && !currentUser.isVisitor ? currentUser : null; },
       function () { return defaultGallery; }
     );
 
-    const childGalleryController = bindGalleryLayer(
+    const userGalleryController = bindGalleryLayer(
       service,
       {
         toggleBtn: document.getElementById('btn-toggle-gallery'),
@@ -3603,38 +3852,133 @@
         chatGrid: document.getElementById('profile-gal-chat-grid'),
         otherGrid: document.getElementById('profile-gal-other-grid'),
       },
-      function () { return currentUser; }
+      function () { return currentUser && !currentUser.isVisitor ? currentUser : null; }
     );
 
-    const childChatRoomsController = bindChatRoomsSection(service, {
-      cardEl: document.getElementById('child-chat-rooms-card'),
-      activeContainer: document.getElementById('child-active-chat-rooms'),
-      fixedContainer: document.getElementById('child-fixed-chat-rooms'),
-      previewEl: document.getElementById('child-chat-room-preview'),
-      openCreateBtn: document.getElementById('btn-child-open-create-room'),
-      createLayer: document.getElementById('child-create-room-layer'),
-      createForm: document.getElementById('child-create-room-form'),
-      roomNameInput: document.getElementById('child-room-name-input'),
-      privateCheck: document.getElementById('child-room-private-check'),
-      membersWrap: document.getElementById('child-room-members-wrap'),
-      membersGrid: document.getElementById('child-room-members-grid'),
-      cancelCreateBtn: document.getElementById('btn-child-cancel-create-room'),
+    const userChatRoomsController = bindChatRoomsSection(service, {
+      cardEl: document.getElementById('user-chat-rooms-card'),
+      activeContainer: document.getElementById('user-active-chat-rooms'),
+      fixedContainer: document.getElementById('user-fixed-chat-rooms'),
+      previewEl: document.getElementById('user-chat-room-preview'),
+      openCreateBtn: document.getElementById('btn-user-open-create-room'),
+      createLayer: document.getElementById('user-create-room-layer'),
+      createForm: document.getElementById('user-create-room-form'),
+      roomNameInput: document.getElementById('user-room-name-input'),
+      privateCheck: document.getElementById('user-room-private-check'),
+      membersWrap: document.getElementById('user-room-members-wrap'),
+      membersGrid: document.getElementById('user-room-members-grid'),
+      cancelCreateBtn: document.getElementById('btn-user-cancel-create-room'),
     });
 
-    function renderChildInvites() {
-      if (!childInvitesList || !currentUser) return;
+    function renderUserApprovals() {
+      if (!approvalsCard || !approvalsListEl || !currentUser || currentUser.isVisitor) {
+        if (approvalsCard) approvalsCard.hidden = true;
+        return;
+      }
+
+      const perms = currentUser.permissions || {};
+      const isResponsible =
+        (Boolean(currentUser.isResponsible) || Boolean(perms.approvePending)) &&
+        Boolean(currentUser.responsibleFor);
+      const pendingUsers = (allUsersCache || []).filter(function (u) {
+        return u.approvalStatus === 'pending' && service.canUserApprovePending(currentUser, u);
+      });
+
+      const showApprovals = (currentUser.rank === 'General' || isResponsible) && pendingUsers.length > 0;
+      approvalsCard.hidden = !showApprovals;
+      if (!showApprovals) {
+        approvalsListEl.innerHTML = '';
+        return;
+      }
+
+      if (approvalsSubtitle && currentUser.responsibleFor) {
+        approvalsSubtitle.textContent =
+          'Pedidos vinculados a ' + formatChildLabel(currentUser.responsibleFor) + ' aguardando liberação';
+      }
+
+      approvalsListEl.innerHTML = '';
+      pendingUsers.forEach(function (pending) {
+        const card = document.createElement('div');
+        card.className = 'invite-row';
+
+        const head = document.createElement('div');
+        head.className = 'invite-row__head';
+
+        const info = document.createElement('div');
+        const title = document.createElement('strong');
+        title.textContent = pending.displayName + ' (@' + pending.username + ')';
+        const sub = document.createElement('div');
+        sub.style.fontSize = '13px';
+        sub.style.color = 'var(--text-muted)';
+        sub.textContent =
+          pending.sex +
+          (pending.signupOrigin === 'brawl_stars'
+            ? ' · ⭐ Brawl Stars (convidado por ' +
+              (pending.brawlInviterName || formatChildLabel(pending.invitedBy)) +
+              ')'
+            : ' · Convidado por ' + formatChildLabel(pending.invitedBy));
+        info.appendChild(title);
+        info.appendChild(sub);
+
+        const actions = document.createElement('div');
+        actions.style.display = 'flex';
+        actions.style.gap = '8px';
+
+        const approveBtn = document.createElement('button');
+        approveBtn.type = 'button';
+        approveBtn.className = 'btn btn--success btn--sm tactile';
+        approveBtn.textContent = 'Aprovar';
+        approveBtn.addEventListener('click', async function () {
+          try {
+            await service.approvePendingUser(pending.id, currentUser);
+            showToast(pending.displayName + ' aprovado(a) no QG!', 'success');
+          } catch (err) {
+            showToast(err.message || 'Sem permissão.', 'error');
+          }
+        });
+
+        const rejectBtn = document.createElement('button');
+        rejectBtn.type = 'button';
+        rejectBtn.className = 'btn btn--danger-outline btn--sm tactile';
+        rejectBtn.textContent = 'Recusar';
+        rejectBtn.addEventListener('click', async function () {
+          try {
+            await service.rejectPendingUser(pending.id, currentUser);
+            showToast('Solicitação recusada.', 'success');
+          } catch (err) {
+            showToast(err.message || 'Sem permissão.', 'error');
+          }
+        });
+
+        actions.appendChild(approveBtn);
+        actions.appendChild(rejectBtn);
+        head.appendChild(info);
+        card.appendChild(head);
+        card.appendChild(actions);
+        approvalsListEl.appendChild(card);
+      });
+    }
+
+    function renderUserInvites() {
+      if (!userInvitesList || !currentUser || currentUser.isVisitor) return;
       const mine = (currentInvites || [])
-        .filter(function (inv) { return inv.createdByKind === profileKind; })
+        .filter(function (inv) {
+          if (inv.createdByUserId && inv.createdByUserId === currentUser.id) return true;
+          if (currentUser.profileKind === 'miguel' || currentUser.profileKind === 'sophia') {
+            return inv.createdByKind === currentUser.profileKind;
+          }
+          return inv.createdByName === currentUser.displayName;
+        })
         .slice()
         .reverse();
 
       if (mine.length === 0) {
-        childInvitesList.innerHTML =
+        userInvitesList.innerHTML =
           '<p style="margin:0;font-size:13px;color:var(--text-muted);">Nenhum convite gerado ainda.</p>';
         return;
       }
 
-      childInvitesList.innerHTML = mine
+      userInvitesList.innerHTML = mine
         .map(function (inv) {
           const st = formatInviteStatus(inv.status);
           return (
@@ -3662,105 +4006,244 @@
         .join('');
     }
 
-    service.subscribeToConfig(function (config) {
-      currentConfig = config;
-      if (missionEl) missionEl.textContent = config.dailyMission || 'Divirta-se com segurança no QG!';
-      renderHeroAndStatus(currentUser, config);
-    });
+    function renderQuickControls() {
+      if (!quickControlsCard || !currentUser || currentUser.isVisitor || !currentConfig) {
+        if (quickControlsCard) quickControlsCard.hidden = true;
+        return;
+      }
+      const perms = currentUser.permissions || {};
+      const canMeet = Boolean(perms.toggleMeet);
+      const canMission = Boolean(perms.editMission);
 
-    service.subscribeToDefaultGallery(function (photos) {
-      defaultGallery = photos || [];
-      childEditProfileController.refresh();
-    });
+      quickControlsCard.hidden = !canMeet && !canMission;
+      if (quickMeetWrap) quickMeetWrap.hidden = !canMeet;
+      if (quickMissionForm) quickMissionForm.hidden = !canMission;
 
-    const childChatRepo = global.QGChatRepository;
-    if (childChatRepo && typeof childChatRepo.subscribeRooms === 'function') {
-      childChatRepo.subscribeRooms(function (rooms) {
-        currentChatRooms = rooms || [];
-        childChatRoomsController.render(currentChatRooms, currentUser, allUsersCache);
-      });
-    } else {
-      service.subscribeToChatRooms(function (rooms) {
-        currentChatRooms = rooms || [];
-        childChatRoomsController.render(currentChatRooms, currentUser, allUsersCache);
-      });
+      if (quickMeetActiveInput) {
+        quickMeetActiveInput.checked = Boolean(currentConfig.meetActive);
+      }
+      if (quickMissionInput && document.activeElement !== quickMissionInput) {
+        quickMissionInput.value = currentConfig.dailyMission || '';
+      }
     }
 
-    service.subscribeToMediaLibrary(function () {
-      childGalleryController.refresh();
-    });
-    if (childChatRepo && typeof childChatRepo.subscribeMediaMeta === 'function') {
-      childChatRepo.subscribeMediaMeta(function () {
-        childGalleryController.refresh();
-      });
+    function renderMeetAndModules() {
+      if (!currentConfig) return;
+      if (missionEl) {
+        missionEl.textContent = currentConfig.dailyMission || 'Divirta-se com segurança no QG!';
+      }
+
+      if (meetBannerEl) {
+        const showMeet = Boolean(currentUser && currentConfig.meetActive);
+        meetBannerEl.hidden = !showMeet;
+        meetBannerEl.classList.remove('meet-banner--standby');
+        if (showMeet) {
+          meetBannerEl.href = sanitizeSafeUrl(currentConfig.meetUrl) || 'https://meet.google.com/new';
+        }
+      }
+
+      renderDevModulesSection(
+        service,
+        currentConfig,
+        devModulesSection,
+        devModeBanner,
+        devModulesGrid,
+        Boolean(currentUser)
+      );
+      renderQuickControls();
     }
 
-    service.subscribeToInvites(function (invites) {
-      currentInvites = invites || [];
-      renderChildInvites();
-    });
+    function resolveActiveUserFromSources() {
+      if (isVisitorMode) return createVisitorProfile();
+      if (!resolvedTargetUid) return null;
 
-    service.subscribeToUsers(function (users) {
-      allUsersCache = users || [];
-      currentUser = allUsersCache.find(function (u) {
-        return u.profileKind === profileKind;
+      let match = (allUsersCache || []).find(function (u) {
+        return u.id === resolvedTargetUid && u.approvalStatus !== 'pending';
       }) || null;
 
+      if (!match && (resolvedTargetUid === 'miguel' || resolvedTargetUid === 'sophia')) {
+        match = (allUsersCache || []).find(function (u) {
+          return u.profileKind === resolvedTargetUid && u.approvalStatus !== 'pending';
+        }) || null;
+      }
+
+      if (!match && fetchedFallbackUser && fetchedFallbackUser.approvalStatus !== 'pending') {
+        match = fetchedFallbackUser;
+      }
+
+      if (match && match.profileKind === 'papai') {
+        // Caso o Papai abra usuario.html sem uid específico, prioriza o primeiro integrante não-admin
+        const altUser = (allUsersCache || []).find(function (u) {
+          return u.profileKind !== 'papai' && u.approvalStatus === 'approved';
+        });
+        return altUser || null;
+      }
+
+      return match;
+    }
+
+    function renderUserPage() {
+      currentUser = resolveActiveUserFromSources();
+
       if (!currentUser) {
-        if (unregisteredNotice) unregisteredNotice.hidden = false;
+        if (notFoundNotice) notFoundNotice.hidden = false;
         if (contentWrap) contentWrap.hidden = true;
         return;
       }
 
-      if (unregisteredNotice) unregisteredNotice.hidden = true;
+      if (notFoundNotice) notFoundNotice.hidden = true;
       if (contentWrap) contentWrap.hidden = false;
 
+      const isVisitor = Boolean(currentUser.isVisitor);
       const perms = currentUser.permissions || {};
 
+      if (!isVisitor) {
+        service.setUserOnline(currentUser);
+        syncChatSessionContract(currentUser);
+      }
+
+      const displayLabel = currentUser.displayName || currentUser.username || 'Integrante';
+      document.title = displayLabel + ' — QG do Papai';
+      if (pageTitleEl) {
+        pageTitleEl.textContent = isVisitor ? 'Visitante do QG' : 'Quartel de ' + displayLabel;
+      }
+
+      renderAvatarContent(avatarFrameEl, currentUser, service);
+      if (displayNameEl) displayNameEl.textContent = displayLabel;
+      if (metaLineEl) {
+        metaLineEl.textContent = isVisitor
+          ? 'Acesso de visitante · Visualização limitada'
+          : '@' + currentUser.username + ' · ' + (currentUser.sex || '');
+      }
+      if (rankBadgeEl) {
+        rankBadgeEl.textContent = isVisitor ? 'Visitante' : '★ ' + currentUser.rank;
+        rankBadgeEl.className = 'rank-tag ' + getRankClass(currentUser.rank);
+      }
+      if (respBadgeEl) {
+        if (!isVisitor && (currentUser.isResponsible || perms.approvePending) && currentUser.responsibleFor) {
+          respBadgeEl.hidden = false;
+          respBadgeEl.textContent = 'Responsável por ' + formatChildLabel(currentUser.responsibleFor);
+        } else {
+          respBadgeEl.hidden = true;
+        }
+      }
+
+      if (heroActionsEl) heroActionsEl.hidden = isVisitor;
+
+      const allowChat = !isVisitor && perms.chat !== false;
+      const allowJogos = perms.jogos !== false;
+
       if (chatLink) {
-        chatLink.hidden = perms.chat === false;
+        chatLink.hidden = !allowChat;
         chatLink.href = './modulos/chat/chat.html';
       }
       if (jogosLink) {
-        jogosLink.hidden = perms.jogos === false;
+        jogosLink.hidden = !allowJogos;
         jogosLink.href =
           'https://jogos.qgdopapai.com.br?uid=' +
           encodeURIComponent(currentUser.id) +
           '&rank=' +
           encodeURIComponent(currentUser.rank);
       }
-      if (childInviteCard) {
-        childInviteCard.hidden = perms.inviteUsers === false;
+      if (shortcutsRow) {
+        shortcutsRow.hidden = !allowChat && !allowJogos;
       }
-      if (childBrawlPassCard) {
-        const allowBrawl = Boolean(perms.configBrawlPassword);
-        childBrawlPassCard.hidden = !allowBrawl;
-        if (allowBrawl && childBrawlPassInput && document.activeElement !== childBrawlPassInput) {
-          childBrawlPassInput.value = currentUser.brawlPassword || '';
+
+      if (callPapaiBtn) callPapaiBtn.hidden = isVisitor;
+
+      const chatRoomsCard = document.getElementById('user-chat-rooms-card');
+      if (chatRoomsCard && isVisitor) {
+        chatRoomsCard.hidden = true;
+      }
+
+      if (userInviteCard) {
+        userInviteCard.hidden = isVisitor || !Boolean(perms.inviteUsers);
+      }
+      if (userBrawlPassCard) {
+        const allowBrawl = !isVisitor && Boolean(perms.configBrawlPassword);
+        userBrawlPassCard.hidden = !allowBrawl;
+        if (allowBrawl && userBrawlPassInput && document.activeElement !== userBrawlPassInput) {
+          userBrawlPassInput.value = currentUser.brawlPassword || '';
         }
       }
 
-      renderHeroAndStatus(currentUser, currentConfig);
-      childEditProfileController.refresh();
-      childGalleryController.refresh();
-      childChatRoomsController.render(currentChatRooms, currentUser, allUsersCache);
-      renderChildInvites();
+      renderUserApprovals();
+      renderMeetAndModules();
+      if (!isVisitor) {
+        userEditProfileController.refresh();
+        userGalleryController.refresh();
+        userChatRoomsController.render(currentChatRooms, currentUser, allUsersCache);
+        renderUserInvites();
+      }
+    }
+
+    if (!isVisitorMode && resolvedTargetUid && typeof service.fetchUserByIdWithFallback === 'function') {
+      service.fetchUserByIdWithFallback(resolvedTargetUid).then(function (u) {
+        fetchedFallbackUser = u || null;
+        renderUserPage();
+      });
+    }
+
+    service.subscribeToConfig(function (config) {
+      currentConfig = config;
+      renderMeetAndModules();
     });
 
-    if (childBrawlPassInput) {
-      childBrawlPassInput.addEventListener('input', function () {
-        childBrawlPassInput.value = childBrawlPassInput.value
+    service.subscribeToDefaultGallery(function (photos) {
+      defaultGallery = photos || [];
+      userEditProfileController.refresh();
+    });
+
+    const userChatRepo = global.QGChatRepository;
+    if (userChatRepo && typeof userChatRepo.subscribeRooms === 'function') {
+      userChatRepo.subscribeRooms(function (rooms) {
+        currentChatRooms = rooms || [];
+        if (currentUser && !currentUser.isVisitor) {
+          userChatRoomsController.render(currentChatRooms, currentUser, allUsersCache);
+        }
+      });
+    } else {
+      service.subscribeToChatRooms(function (rooms) {
+        currentChatRooms = rooms || [];
+        if (currentUser && !currentUser.isVisitor) {
+          userChatRoomsController.render(currentChatRooms, currentUser, allUsersCache);
+        }
+      });
+    }
+
+    service.subscribeToMediaLibrary(function () {
+      userGalleryController.refresh();
+    });
+    if (userChatRepo && typeof userChatRepo.subscribeMediaMeta === 'function') {
+      userChatRepo.subscribeMediaMeta(function () {
+        userGalleryController.refresh();
+      });
+    }
+
+    service.subscribeToInvites(function (invites) {
+      currentInvites = invites || [];
+      renderUserInvites();
+    });
+
+    service.subscribeToUsers(function (users) {
+      allUsersCache = users || [];
+      renderUserPage();
+    });
+
+    if (userBrawlPassInput) {
+      userBrawlPassInput.addEventListener('input', function () {
+        userBrawlPassInput.value = userBrawlPassInput.value
           .replace(/[^a-zA-Z0-9]/g, '')
           .toUpperCase()
           .slice(0, 4);
       });
     }
 
-    if (childBrawlPassForm) {
-      childBrawlPassForm.addEventListener('submit', async function (event) {
+    if (userBrawlPassForm) {
+      userBrawlPassForm.addEventListener('submit', async function (event) {
         event.preventDefault();
-        if (!currentUser) return;
-        const code = String(childBrawlPassInput ? childBrawlPassInput.value : '')
+        if (!currentUser || currentUser.isVisitor) return;
+        const code = String(userBrawlPassInput ? userBrawlPassInput.value : '')
           .trim()
           .toUpperCase();
         if (!/^[A-Z0-9]{4}$/.test(code)) {
@@ -3772,28 +4255,49 @@
       });
     }
 
-    if (childInviteForm) {
-      childInviteForm.addEventListener('submit', async function (event) {
+    if (userInviteForm) {
+      userInviteForm.addEventListener('submit', async function (event) {
         event.preventDefault();
-        if (!currentUser) return;
+        if (!currentUser || currentUser.isVisitor) return;
         const invite = await service.createInvite({
-          createdByKind: profileKind,
+          createdByUserId: currentUser.id,
+          createdByKind: currentUser.profileKind || 'outro',
           createdByName: currentUser.displayName,
-          guestHintName: childInviteHintInput ? childInviteHintInput.value : '',
+          guestHintName: userInviteHintInput ? userInviteHintInput.value : '',
         });
-        if (childInviteHintInput) childInviteHintInput.value = '';
-        if (childLatestInviteBox && childLatestInviteCode && childLinkTestInvite) {
-          childLatestInviteCode.textContent = invite.code;
-          childLinkTestInvite.href = 'index.html?convite=' + encodeURIComponent(invite.code);
-          childLatestInviteBox.hidden = false;
+        if (userInviteHintInput) userInviteHintInput.value = '';
+        if (userLatestInviteBox && userLatestInviteCode && userLinkTestInvite) {
+          userLatestInviteCode.textContent = invite.code;
+          userLinkTestInvite.href = 'index.html?convite=' + encodeURIComponent(invite.code);
+          userLatestInviteBox.hidden = false;
         }
         showToast('Convite ' + invite.code + ' gerado!', 'success');
       });
     }
 
+    if (quickMeetActiveInput) {
+      quickMeetActiveInput.addEventListener('change', async function () {
+        await service.saveGlobalConfig({ meetActive: quickMeetActiveInput.checked });
+        showToast(
+          quickMeetActiveInput.checked ? 'Google Meet ativado!' : 'Google Meet desativado.',
+          'success'
+        );
+      });
+    }
+
+    if (quickMissionForm) {
+      quickMissionForm.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        const txt = (quickMissionInput ? quickMissionInput.value : '').trim();
+        if (!txt) return;
+        await service.saveGlobalConfig({ dailyMission: txt });
+        showToast('Missão do Dia atualizada!', 'success');
+      });
+    }
+
     if (callPapaiBtn) {
       callPapaiBtn.addEventListener('click', async function () {
-        if (!currentUser) return;
+        if (!currentUser || currentUser.isVisitor) return;
         await service.addAlert(
           currentUser.displayName + ' (' + currentUser.rank + ')',
           'Chamou o Papai no QG agora!',
@@ -3810,7 +4314,7 @@
 
 
   // =========================================================================
-  // 5. Controlador da Página de Validação por Área / Módulo (validacao.html)
+  // 5. Controlador da Página de Validação (Versão mais recente no topo)
   // =========================================================================
   function initValidationPage(service) {
     const accordionContainer = document.getElementById('qa-accordion-container');
@@ -3823,8 +4327,26 @@
     const resetBtn = document.getElementById('qa-reset-btn');
 
     let itemsCache = [];
-    const openLayers = new Set(['modulo_1', 'modulo_2', 'modulo_3', 'modulo_4']);
+    const openLayers = new Set([
+      'versao_2_0',
+      'v2_layout_estrutura',
+      'v2_usuarios_permissoes',
+    ]);
     let confirmResetArmed = false;
+
+    function resolveItemVersionGroup(item) {
+      if (item.versionGroup) return item.versionGroup;
+      if (item.moduleGroup === 'modulo_4') return 'versao_2_0';
+      return 'versao_1_0';
+    }
+
+    function resolveItemSubGroup(item) {
+      if (item.subGroup) return item.subGroup;
+      if (item.moduleGroup === 'modulo_4') return 'v2_layout_estrutura';
+      if (item.moduleGroup === 'modulo_1') return 'modulo_1';
+      if (item.moduleGroup === 'modulo_3') return 'modulo_3';
+      return 'modulo_2';
+    }
 
     function buildErrorPrompt(items) {
       const broken = (items || []).filter(function (i) { return i.status === 'error'; });
@@ -3837,13 +4359,13 @@
       broken.forEach(function (item, idx) {
         const note = (item.note || '').trim() || 'Sem observação adicional.';
         const modLabel =
-          item.moduleGroup === 'modulo_1'
-            ? 'Módulo 1.0'
-            : item.moduleGroup === 'modulo_3'
-            ? 'Módulo 3.0'
-            : item.moduleGroup === 'modulo_4'
+          resolveItemVersionGroup(item) === 'versao_2_0'
             ? 'Versão 2.0'
-            : 'Módulo 2.0 · ' + (item.subversion || '2.0');
+            : item.moduleGroup === 'modulo_1'
+            ? 'Versão 1.0 · Módulo 1.0'
+            : item.moduleGroup === 'modulo_3'
+            ? 'Versão 1.0 · Módulo 3.0'
+            : 'Versão 1.0 · Módulo 2.0 (' + (item.subversion || '2.0') + ')';
         lines.push(idx + 1 + '. [' + modLabel + '] ' + item.title);
         lines.push('   - Erro: ' + note);
       });
@@ -3856,7 +4378,10 @@
       const lines = [
         'RELATÓRIO DE VALIDAÇÃO — QG DO PAPAI (versao_v2.0)',
         'Data: ' + new Date().toLocaleString('pt-BR'),
-        'Modo de dados: ' + (service.isFirestoreActive && service.isFirestoreActive() ? 'Firebase Firestore (qgdopapai-com-br) + Cache Local' : 'LocalStorage'),
+        'Modo de dados: ' +
+          (service.isFirestoreActive && service.isFirestoreActive()
+            ? 'Firebase Firestore (qgdopapai-com-br) + Cache Local'
+            : 'LocalStorage'),
         '',
       ];
       (items || []).forEach(function (item, idx) {
@@ -3878,196 +4403,289 @@
       if (previewEl) previewEl.value = buildErrorPrompt(items);
     }
 
+    function createValidationItemCard(item) {
+      const isOk = item.status === 'ok';
+      const isErr = item.status === 'error';
+
+      const card = document.createElement('div');
+      card.className = 'qa-item' + (isOk ? ' qa-item--ok' : isErr ? ' qa-item--error' : '');
+
+      const titleH3 = document.createElement('h3');
+      titleH3.className = 'qa-item__title';
+      titleH3.textContent = item.title;
+
+      const descP = document.createElement('p');
+      descP.className = 'qa-item__desc';
+      descP.textContent = item.description;
+
+      const controls = document.createElement('div');
+      controls.className = 'qa-controls';
+
+      const okLabel = document.createElement('label');
+      okLabel.className = 'qa-status-label qa-status-label--ok tactile' + (isOk ? ' is-active' : '');
+      const okCheck = document.createElement('input');
+      okCheck.type = 'checkbox';
+      okCheck.checked = isOk;
+      const okText = document.createElement('span');
+      okText.textContent = 'Funcionando';
+      okLabel.appendChild(okCheck);
+      okLabel.appendChild(okText);
+
+      const errLabel = document.createElement('label');
+      errLabel.className = 'qa-status-label qa-status-label--error tactile' + (isErr ? ' is-active' : '');
+      const errCheck = document.createElement('input');
+      errCheck.type = 'checkbox';
+      errCheck.checked = isErr;
+      const errText = document.createElement('span');
+      errText.textContent = 'Com Problema';
+      errLabel.appendChild(errCheck);
+      errLabel.appendChild(errText);
+
+      const noteInput = document.createElement('input');
+      noteInput.type = 'text';
+      noteInput.className = 'qa-note-input';
+      noteInput.value = item.note || '';
+      noteInput.placeholder = 'Observação simples caso algo falhe...';
+      noteInput.setAttribute('aria-label', 'Observação para ' + item.title);
+
+      okCheck.addEventListener('change', async function () {
+        const nextStatus = okCheck.checked ? 'ok' : 'pending';
+        await service.saveValidationItem(item.id, nextStatus, noteInput.value);
+        renderAccordions(await service.getValidationLogs());
+      });
+
+      errCheck.addEventListener('change', async function () {
+        const nextStatus = errCheck.checked ? 'error' : 'pending';
+        await service.saveValidationItem(item.id, nextStatus, noteInput.value);
+        renderAccordions(await service.getValidationLogs());
+      });
+
+      noteInput.addEventListener('input', async function () {
+        const target = itemsCache.find(function (i) { return i.id === item.id; });
+        const st = target ? target.status : 'pending';
+        if (target) target.note = noteInput.value;
+        await service.saveValidationItem(item.id, st, noteInput.value);
+        updateSummaryAndPreview(itemsCache);
+      });
+
+      controls.appendChild(okLabel);
+      controls.appendChild(errLabel);
+      card.appendChild(titleH3);
+      card.appendChild(descP);
+      card.appendChild(controls);
+      card.appendChild(noteInput);
+      return card;
+    }
+
     function renderAccordions(items) {
       itemsCache = items || [];
       updateSummaryAndPreview(itemsCache);
       if (!accordionContainer) return;
 
-      const moduleMeta = {
-        modulo_1: {
-          title: 'Módulo 1.0 — Layout, Design & Identidade Visual',
-          subtitle: 'Logotipos oficiais, Google Meet, atalhos, rodapés e Mobile-First',
+      // Versão mais recente sempre no topo (Versão 2.0 primeiro, Versão 1.0 abaixo)
+      const versionStructure = [
+        {
+          key: 'versao_2_0',
+          title: 'Versão 2.0 — Hub Modular, Usuário Único & Firebase Real',
+          subtitle: 'Entrega atual no topo · Sanfonas internas organizadas por área',
+          note: 'Build versao_v2.0: Hub Central (core/, assets/) separado dos Módulos (modulos/), Google Meet compacto expansível, novos botões administrativos, aprovações no topo apenas quando houver pedidos, Modo Desenvolvedor e página única usuario.html via Firestore.',
+          subGroups: [
+            {
+              key: 'v2_layout_estrutura',
+              title: 'Layout, Design & Estrutura Única de Usuário',
+              subtitle: 'Hub/Módulos, Meet compacto, botões da Administração, usuario.html e ordem da validação',
+              note: '',
+            },
+            {
+              key: 'v2_usuarios_permissoes',
+              title: 'Usuários & Permissões',
+              subtitle: 'Firestore qgdopapai-com-br, Aprovações no topo e Modo Desenvolvedor',
+              note: '',
+            },
+          ],
+        },
+        {
+          key: 'versao_1_0',
+          title: 'Versão 1.0 — Base Original (Módulos 1.0, 2.0 e 3.0)',
+          subtitle: 'Módulos anteriores preservados integralmente dentro da Versão 1.0',
           note: '',
+          subGroups: [
+            {
+              key: 'modulo_1',
+              title: 'Módulo 1.0 — Layout, Design & Identidade Visual',
+              subtitle: 'Logotipos oficiais, Google Meet, atalhos, rodapés e Mobile-First',
+              note: '',
+            },
+            {
+              key: 'modulo_2',
+              title: 'Módulo 2.0 — Usuários, Patentes & Permissões (2.4)',
+              subtitle: 'Meet direto no Lobby/Admin, Editar Perfil organizado, Salas de Chat Ativas + 3 salas fixas, Brawl Stars e permissões',
+              note: 'Atualização 2.4 (sobre 2.0 + 2.1 + 2.2 + 2.3): controle direto do Meet no Lobby/Admin do Papai (link, ligado verde/desligado cinza e entrar), Meet oculto nos usuários quando desligado, card limpo com Editar Perfil/Foto em camada organizada e Salas de Chat Ativas + 3 salas fixas (Família, Miguel/Papai, Sophia/Papai).',
+            },
+            {
+              key: 'modulo_3',
+              title: 'Módulo 3.0 — Chat Isolado, Firebase & Deploy FTP',
+              subtitle: 'Deploy FTP automático, chat isolado, Firebase em tempo real e Galeria',
+              note: 'Histórico v1.4: GitHub Pages ficou pendente/deixado para depois; deploy automático via FTP configurado para o domínio oficial (qgdopapai.com.br) na branch main.',
+            },
+          ],
         },
-        modulo_2: {
-          title: 'Módulo 2.0 — Usuários, Patentes & Permissões (2.4)',
-          subtitle: 'Meet direto no Lobby/Admin, Editar Perfil organizado, Salas de Chat Ativas + 3 salas fixas, Brawl Stars e permissões',
-          note: 'Atualização 2.4 (sobre 2.0 + 2.1 + 2.2 + 2.3): controle direto do Meet no Lobby/Admin do Papai (link, ligado verde/desligado cinza e entrar), Meet oculto nos usuários quando desligado, card limpo com Editar Perfil/Foto em camada organizada e Salas de Chat Ativas + 3 salas fixas (Família, Miguel/Papai, Sophia/Papai).',
-        },
-        modulo_3: {
-          title: 'Módulo 3.0 — Chat Isolado, Firebase & Deploy FTP',
-          subtitle: 'Deploy FTP automático, chat isolado, Firebase em tempo real e Galeria',
-          note: 'Histórico v1.4: GitHub Pages ficou pendente/deixado para depois; deploy automático via FTP configurado para o domínio oficial (qgdopapai.com.br) na branch main.',
-        },
-        modulo_4: {
-          title: 'Versão 2.0 — Hub Central, Módulos, Firebase Real & Logs',
-          subtitle: 'Separação core/ + modulos/, conexão Firebase qgdopapai-com-br e logs em assets/logs/',
-          note: 'Build versao_v2.0: Hub Central organizado em core/ e assets/, módulo ativo isolado em modulos/chat/ com base pronta para financeiro, tarefas, licao-de-casa e jogos, conexão real com Firestore (SDK v13.4.0 · qgdopapai-com-br) e salvamento de logs .txt via core/php/salvar-log.php.',
-        },
-      };
+      ];
 
-      const order = ['modulo_1', 'modulo_2', 'modulo_3', 'modulo_4'];
-      const grouped = new Map();
-      order.forEach(function (m) { grouped.set(m, []); });
+      const groupedBySub = new Map();
       itemsCache.forEach(function (item) {
-        const mg =
-          item.moduleGroup === 'modulo_1'
-            ? 'modulo_1'
-            : item.moduleGroup === 'modulo_3'
-            ? 'modulo_3'
-            : item.moduleGroup === 'modulo_4'
-            ? 'modulo_4'
-            : 'modulo_2';
-        grouped.get(mg).push(item);
+        const subKey = resolveItemSubGroup(item);
+        if (!groupedBySub.has(subKey)) groupedBySub.set(subKey, []);
+        groupedBySub.get(subKey).push(item);
       });
 
       accordionContainer.innerHTML = '';
 
-      order.forEach(function (modKey) {
-        const groupItems = grouped.get(modKey) || [];
-        const okInGroup = groupItems.filter(function (i) { return i.status === 'ok'; }).length;
-        const allOk = groupItems.length > 0 && okInGroup === groupItems.length;
-        const isOpen = openLayers.has(modKey);
+      versionStructure.forEach(function (ver) {
+        const versionItems = ver.subGroups.reduce(function (acc, sg) {
+          return acc.concat(groupedBySub.get(sg.key) || []);
+        }, []);
+        const okInVersion = versionItems.filter(function (i) { return i.status === 'ok'; }).length;
+        const allVersionOk = versionItems.length > 0 && okInVersion === versionItems.length;
+        const isVerOpen = openLayers.has(ver.key);
 
-        const layer = document.createElement('article');
-        layer.className =
+        const verLayer = document.createElement('article');
+        verLayer.className =
           'qa-version-layer' +
-          (isOpen ? ' is-open' : '') +
-          (allOk ? ' is-all-ok' : '');
+          (isVerOpen ? ' is-open' : '') +
+          (allVersionOk ? ' is-all-ok' : '');
 
-        const headerBtn = document.createElement('button');
-        headerBtn.type = 'button';
-        headerBtn.className = 'qa-version-header tactile';
-        headerBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+        const verHeader = document.createElement('button');
+        verHeader.type = 'button';
+        verHeader.className = 'qa-version-header tactile';
+        verHeader.setAttribute('aria-expanded', isVerOpen ? 'true' : 'false');
 
-        const left = document.createElement('div');
-        const h2 = document.createElement('h2');
-        h2.className = 'qa-version-header__title';
-        h2.textContent = moduleMeta[modKey].title;
+        const verLeft = document.createElement('div');
+        const verH2 = document.createElement('h2');
+        verH2.className = 'qa-version-header__title';
+        verH2.textContent = ver.title;
 
-        const sub = document.createElement('p');
-        sub.className = 'qa-version-header__sub';
-        sub.textContent = allOk
-          ? 'Tudo funcionando neste módulo!'
-          : moduleMeta[modKey].subtitle;
+        const verSub = document.createElement('p');
+        verSub.className = 'qa-version-header__sub';
+        verSub.textContent = allVersionOk
+          ? 'Tudo funcionando nesta versão!'
+          : ver.subtitle;
 
-        left.appendChild(h2);
-        left.appendChild(sub);
+        verLeft.appendChild(verH2);
+        verLeft.appendChild(verSub);
 
-        const right = document.createElement('div');
-        right.className = 'qa-version-header__right';
+        const verRight = document.createElement('div');
+        verRight.className = 'qa-version-header__right';
 
-        const countSpan = document.createElement('span');
-        countSpan.className = 'qa-version-count';
-        countSpan.textContent = okInGroup + '/' + groupItems.length;
+        const verCount = document.createElement('span');
+        verCount.className = 'qa-version-count';
+        verCount.textContent = okInVersion + '/' + versionItems.length;
 
-        right.appendChild(countSpan);
-        right.insertAdjacentHTML(
+        verRight.appendChild(verCount);
+        verRight.insertAdjacentHTML(
           'beforeend',
           '<svg class="qa-chevron" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>'
         );
 
-        headerBtn.appendChild(left);
-        headerBtn.appendChild(right);
-        headerBtn.addEventListener('click', function () {
-          if (openLayers.has(modKey)) openLayers.delete(modKey);
-          else openLayers.add(modKey);
-          layer.classList.toggle('is-open', openLayers.has(modKey));
-          headerBtn.setAttribute('aria-expanded', openLayers.has(modKey) ? 'true' : 'false');
+        verHeader.appendChild(verLeft);
+        verHeader.appendChild(verRight);
+        verHeader.addEventListener('click', function () {
+          if (openLayers.has(ver.key)) openLayers.delete(ver.key);
+          else openLayers.add(ver.key);
+          verLayer.classList.toggle('is-open', openLayers.has(ver.key));
+          verHeader.setAttribute('aria-expanded', openLayers.has(ver.key) ? 'true' : 'false');
         });
 
-        const body = document.createElement('div');
-        body.className = 'qa-version-body';
+        const verBody = document.createElement('div');
+        verBody.className = 'qa-version-body';
 
-        if (moduleMeta[modKey].note) {
+        if (ver.note) {
           const noteBox = document.createElement('p');
           noteBox.className = 'qa-subversion-note';
-          noteBox.textContent = moduleMeta[modKey].note;
-          body.appendChild(noteBox);
+          noteBox.textContent = ver.note;
+          verBody.appendChild(noteBox);
         }
 
-        const listDiv = document.createElement('div');
-        listDiv.className = 'qa-list';
+        const nestedStack = document.createElement('div');
+        nestedStack.className = 'qa-nested-stack';
 
-        groupItems.forEach(function (item) {
-          const isOk = item.status === 'ok';
-          const isErr = item.status === 'error';
+        ver.subGroups.forEach(function (sg) {
+          const groupItems = groupedBySub.get(sg.key) || [];
+          const okInGroup = groupItems.filter(function (i) { return i.status === 'ok'; }).length;
+          const allOk = groupItems.length > 0 && okInGroup === groupItems.length;
+          const isSubOpen = openLayers.has(sg.key);
 
-          const card = document.createElement('div');
-          card.className =
-            'qa-item' + (isOk ? ' qa-item--ok' : isErr ? ' qa-item--error' : '');
+          const subLayer = document.createElement('section');
+          subLayer.className =
+            'qa-sub-layer' +
+            (isSubOpen ? ' is-open' : '') +
+            (allOk ? ' is-all-ok' : '');
 
-          const titleH3 = document.createElement('h3');
-          titleH3.className = 'qa-item__title';
-          titleH3.textContent = item.title;
+          const subHeader = document.createElement('button');
+          subHeader.type = 'button';
+          subHeader.className = 'qa-sub-header tactile';
+          subHeader.setAttribute('aria-expanded', isSubOpen ? 'true' : 'false');
 
-          const descP = document.createElement('p');
-          descP.className = 'qa-item__desc';
-          descP.textContent = item.description;
+          const subLeft = document.createElement('div');
+          const subH3 = document.createElement('h3');
+          subH3.className = 'qa-sub-header__title';
+          subH3.textContent = sg.title;
 
-          const controls = document.createElement('div');
-          controls.className = 'qa-controls';
+          const subP = document.createElement('p');
+          subP.className = 'qa-sub-header__sub';
+          subP.textContent = allOk ? 'Tudo funcionando nesta área!' : sg.subtitle;
 
-          const okLabel = document.createElement('label');
-          okLabel.className = 'qa-status-label qa-status-label--ok tactile' + (isOk ? ' is-active' : '');
-          const okCheck = document.createElement('input');
-          okCheck.type = 'checkbox';
-          okCheck.checked = isOk;
-          const okText = document.createElement('span');
-          okText.textContent = 'Funcionando';
-          okLabel.appendChild(okCheck);
-          okLabel.appendChild(okText);
+          subLeft.appendChild(subH3);
+          subLeft.appendChild(subP);
 
-          const errLabel = document.createElement('label');
-          errLabel.className = 'qa-status-label qa-status-label--error tactile' + (isErr ? ' is-active' : '');
-          const errCheck = document.createElement('input');
-          errCheck.type = 'checkbox';
-          errCheck.checked = isErr;
-          const errText = document.createElement('span');
-          errText.textContent = 'Com Problema';
-          errLabel.appendChild(errCheck);
-          errLabel.appendChild(errText);
+          const subRight = document.createElement('div');
+          subRight.className = 'qa-version-header__right';
 
-          const noteInput = document.createElement('input');
-          noteInput.type = 'text';
-          noteInput.className = 'qa-note-input';
-          noteInput.value = item.note || '';
-          noteInput.placeholder = 'Observação simples caso algo falhe...';
-          noteInput.setAttribute('aria-label', 'Observação para ' + item.title);
+          const subCount = document.createElement('span');
+          subCount.className = 'qa-version-count';
+          subCount.textContent = okInGroup + '/' + groupItems.length;
 
-          okCheck.addEventListener('change', async function () {
-            const nextStatus = okCheck.checked ? 'ok' : 'pending';
-            await service.saveValidationItem(item.id, nextStatus, noteInput.value);
-            renderAccordions(await service.getValidationLogs());
+          subRight.appendChild(subCount);
+          subRight.insertAdjacentHTML(
+            'beforeend',
+            '<svg class="qa-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>'
+          );
+
+          subHeader.appendChild(subLeft);
+          subHeader.appendChild(subRight);
+          subHeader.addEventListener('click', function () {
+            if (openLayers.has(sg.key)) openLayers.delete(sg.key);
+            else openLayers.add(sg.key);
+            subLayer.classList.toggle('is-open', openLayers.has(sg.key));
+            subHeader.setAttribute('aria-expanded', openLayers.has(sg.key) ? 'true' : 'false');
           });
 
-          errCheck.addEventListener('change', async function () {
-            const nextStatus = errCheck.checked ? 'error' : 'pending';
-            await service.saveValidationItem(item.id, nextStatus, noteInput.value);
-            renderAccordions(await service.getValidationLogs());
+          const subBody = document.createElement('div');
+          subBody.className = 'qa-sub-body';
+
+          if (sg.note) {
+            const sgNote = document.createElement('p');
+            sgNote.className = 'qa-subversion-note';
+            sgNote.textContent = sg.note;
+            subBody.appendChild(sgNote);
+          }
+
+          const listDiv = document.createElement('div');
+          listDiv.className = 'qa-list';
+          groupItems.forEach(function (item) {
+            listDiv.appendChild(createValidationItemCard(item));
           });
 
-          noteInput.addEventListener('input', async function () {
-            const target = itemsCache.find(function (i) { return i.id === item.id; });
-            const st = target ? target.status : 'pending';
-            if (target) target.note = noteInput.value;
-            await service.saveValidationItem(item.id, st, noteInput.value);
-            updateSummaryAndPreview(itemsCache);
-          });
-
-          controls.appendChild(okLabel);
-          controls.appendChild(errLabel);
-          card.appendChild(titleH3);
-          card.appendChild(descP);
-          card.appendChild(controls);
-          card.appendChild(noteInput);
-          listDiv.appendChild(card);
+          subBody.appendChild(listDiv);
+          subLayer.appendChild(subHeader);
+          subLayer.appendChild(subBody);
+          nestedStack.appendChild(subLayer);
         });
 
-        body.appendChild(listDiv);
-        layer.appendChild(headerBtn);
-        layer.appendChild(body);
-        accordionContainer.appendChild(layer);
+        verBody.appendChild(nestedStack);
+        verLayer.appendChild(verHeader);
+        verLayer.appendChild(verBody);
+        accordionContainer.appendChild(verLayer);
       });
     }
 
@@ -4184,6 +4802,7 @@
     if (page === 'home') initHomePage(service);
     else if (page === 'lobby') initLobbyPage(service);
     else if (page === 'profile') initProfilePage(service);
+    else if (page === 'user') initUserPage(service);
     else if (page === 'validation') initValidationPage(service);
   });
 })(window);
