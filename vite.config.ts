@@ -4,12 +4,27 @@ import {defineConfig} from 'vite';
 
 const ROOT_STATIC_FILES = [
   'style.css',
+  'firebase-config.js',
   'firebase-service.js',
   'app.js',
   'upload.php',
   'logo-horizontal.png',
   'logo-vertical.png',
 ];
+
+function copyDirRecursive(srcDir: string, destDir: string): void {
+  if (!fs.existsSync(srcDir)) return;
+  fs.mkdirSync(destDir, {recursive: true});
+  for (const entry of fs.readdirSync(srcDir, {withFileTypes: true})) {
+    const srcPath = path.join(srcDir, entry.name);
+    const destPath = path.join(destDir, entry.name);
+    if (entry.isDirectory()) {
+      copyDirRecursive(srcPath, destPath);
+    } else {
+      fs.copyFileSync(srcPath, destPath);
+    }
+  }
+}
 
 export default defineConfig(() => {
   return {
@@ -32,6 +47,10 @@ export default defineConfig(() => {
               fs.copyFileSync(srcFile, destFile);
             }
           }
+          copyDirRecursive(
+            path.resolve(__dirname, 'modulo-chat'),
+            path.resolve(distDir, 'modulo-chat'),
+          );
         },
       },
     ],

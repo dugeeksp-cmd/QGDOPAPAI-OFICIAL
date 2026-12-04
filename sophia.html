@@ -16,7 +16,12 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="style.css" />
+    <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js" defer></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js" defer></script>
+    <script src="firebase-config.js" defer></script>
     <script src="firebase-service.js" defer></script>
+    <script src="modulo-chat/chat-permissions.js" defer></script>
+    <script src="modulo-chat/chat-firebase.js" defer></script>
     <script src="app.js" defer></script>
   </head>
   <body data-page="profile" data-profile="sophia">
@@ -204,7 +209,7 @@
         <section class="shortcuts-row" aria-label="Sistemas da família">
           <a
             id="child-chat-link"
-            href="chat.html"
+            href="./modulo-chat/chat.html"
             class="shortcut-card shortcut-card--chat tactile"
           >
             <div class="shortcut-card__icon" aria-hidden="true">💬</div>
@@ -388,21 +393,21 @@
           />
           <span>Feito com muito amor pelo Papai ❤️</span>
         </div>
-        <a href="validacao.html" class="version-link tactile">versao_v1.3</a>
+        <a href="validacao.html" class="version-link tactile">versao_v1.4</a>
       </footer>
     </main>
 
-    <!-- Botão Flutuante Global "versao_v1.3" -->
+    <!-- Botão Flutuante Global "versao_v1.4" -->
     <a
       href="validacao.html"
       class="floating-version-btn tactile"
-      aria-label="Abrir checklist de validação versao_v1.3"
+      aria-label="Abrir checklist de validação versao_v1.4"
     >
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M9 11l3 3L22 4" />
         <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
       </svg>
-      <span>versao_v1.3</span>
+      <span>versao_v1.4</span>
     </a>
 
     <div id="toast-banner" class="toast-banner" role="status" aria-live="polite"></div>

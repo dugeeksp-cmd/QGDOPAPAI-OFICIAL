@@ -1,8 +1,8 @@
 /**
- * QG do Papai — Controladores de Interface (versao_v1.3 · Vanilla JS)
+ * QG do Papai — Controladores de Interface (versao_v1.4 · Vanilla JS)
  *
- * Toda persistência, chat local, figurinhas e galeria passam exclusivamente
- * por window.QGDataService (definido em firebase-service.js).
+ * Toda persistência do Hub passa por window.QGDataService (firebase-service.js),
+ * enquanto o módulo de chat isolado usa ./modulo-chat/ e window.QGChatRepository.
  */
 
 (function (global) {
@@ -105,6 +105,27 @@
     if (status === 'approved') return { text: 'Aprovado', cls: 'invite-status-text--approved' };
     if (status === 'rejected') return { text: 'Recusado', cls: '' };
     return { text: 'Aguardando convidado', cls: '' };
+  }
+
+  function syncChatSessionContract(user) {
+    const permsApi = global.QGChatPermissions;
+    if (!permsApi || typeof permsApi.saveContract !== 'function') return null;
+    if (!user || user.approvalStatus !== 'approved') {
+      return permsApi.saveContract(null);
+    }
+    const perms = user.permissions || {};
+    const isAdmin = Boolean(perms.adminMaster) || user.profileKind === 'papai' || user.rank === 'General';
+    return permsApi.saveContract({
+      id: user.id,
+      nome: user.displayName || user.username,
+      sexo: user.sex,
+      avatarUrl: user.avatarUrl || '',
+      profileKind: user.profileKind || '',
+      podeAcessarChat: isAdmin || perms.chat !== false,
+      podeCriarSalaChat: isAdmin || Boolean(perms.createRooms),
+      podeAprovarEntrada: isAdmin || Boolean(perms.moderateChat),
+      isAdminChat: isAdmin,
+    });
   }
 
   // =========================================================================
@@ -583,7 +604,7 @@
     let latestUser = null;
 
     function buildRoomUrl(room) {
-      return 'chat.html?room=' + encodeURIComponent(room.id);
+      return './modulo-chat/chat.html?room=' + encodeURIComponent(room.id);
     }
 
     function populateMembersGrid() {
@@ -663,12 +684,21 @@
           });
         }
         try {
-          const room = await service.createChatRoom({
-            name: name,
-            isPrivate: isPrivate,
-            invitedUserIds: invitedIds,
-            createdByUser: latestUser,
-          });
+          const chatRepo = global.QGChatRepository;
+          const room = chatRepo && typeof chatRepo.createRoom === 'function'
+            ? await chatRepo.createRoom({
+                name: name,
+                isPrivate: isPrivate,
+                invitedUserIds: invitedIds,
+                createdByContract: syncChatSessionContract(latestUser),
+                createdByUser: latestUser,
+              })
+            : await service.createChatRoom({
+                name: name,
+                isPrivate: isPrivate,
+                invitedUserIds: invitedIds,
+                createdByUser: latestUser,
+              });
           setCreateDrawerOpen(false);
           showToast('Sala "' + room.defaultName + '" criada!', 'success');
           global.location.href = buildRoomUrl(room);
@@ -696,7 +726,11 @@
         els.openCreateBtn.hidden = !allowCreate;
       }
 
-      const filtered = service.filterChatRoomsForUser(latestRooms, latestUser);
+      const chatRepo = global.QGChatRepository;
+      const contract = syncChatSessionContract(latestUser);
+      const filtered = chatRepo && contract && typeof chatRepo.filterRoomsForContract === 'function'
+        ? chatRepo.filterRoomsForContract(latestRooms, contract)
+        : service.filterChatRoomsForUser(latestRooms, latestUser);
       const activeRooms = filtered.activeRooms || [];
       const fixedRooms = filtered.fixedRooms || [];
 
@@ -1047,6 +1081,7 @@
       }
 
       service.setSessionUserId(user.id);
+      syncChatSessionContract(user);
       await service.setUserOnline(user);
       global.location.href = 'lobby.html';
     }
@@ -1333,6 +1368,7 @@
         if (currentUser) {
           await service.setUserOffline(currentUser.id);
         }
+        syncChatSessionContract(null);
         service.setSessionUserId('');
         global.location.href = 'index.html';
       });
@@ -1522,6 +1558,7 @@
       if (mainContent) mainContent.hidden = false;
 
       service.setUserOnline(currentUser);
+      syncChatSessionContract(currentUser);
 
       const perms = currentUser.permissions || {};
       const isPapai = currentUser.rank === 'General' || currentUser.profileKind === 'papai';
@@ -1560,7 +1597,7 @@
 
       if (chatLink) {
         chatLink.hidden = !allowChat;
-        chatLink.href = 'chat.html';
+        chatLink.href = './modulo-chat/chat.html';
       }
       if (jogosLink) {
         jogosLink.hidden = !allowJogos;
@@ -1723,14 +1760,27 @@
       editProfileController.refresh();
     });
 
-    service.subscribeToChatRooms(function (rooms) {
-      currentChatRooms = rooms || [];
-      chatRoomsController.render(currentChatRooms, currentUser, currentUsers);
-    });
+    const lobbyChatRepo = global.QGChatRepository;
+    if (lobbyChatRepo && typeof lobbyChatRepo.subscribeRooms === 'function') {
+      lobbyChatRepo.subscribeRooms(function (rooms) {
+        currentChatRooms = rooms || [];
+        chatRoomsController.render(currentChatRooms, currentUser, currentUsers);
+      });
+    } else {
+      service.subscribeToChatRooms(function (rooms) {
+        currentChatRooms = rooms || [];
+        chatRoomsController.render(currentChatRooms, currentUser, currentUsers);
+      });
+    }
 
     service.subscribeToMediaLibrary(function () {
       lobbyGalleryController.refresh();
     });
+    if (lobbyChatRepo && typeof lobbyChatRepo.subscribeMediaMeta === 'function') {
+      lobbyChatRepo.subscribeMediaMeta(function () {
+        lobbyGalleryController.refresh();
+      });
+    }
 
     service.subscribeToInvites(function (invites) {
       currentInvites = invites || [];
@@ -1760,6 +1810,7 @@
       activeProfileUser = user || null;
       if (user) {
         service.setUserOnline(user);
+        syncChatSessionContract(user);
         renderAvatarContent(avatarFrameEl, user, service);
         if (displayNameEl) displayNameEl.textContent = user.displayName || user.username;
         if (metaLineEl) metaLineEl.textContent = '@' + user.username + ' · ' + (user.sex || '');
@@ -2698,6 +2749,7 @@
 
     let adminChatRoomsCache = [];
     let adminChatMessagesCache = [];
+    let adminChatHistoryCache = [];
     let adminStickersCache = [];
     let selectedHistoryRoomId = '';
     let pendingStickerImageData = '';
@@ -2784,6 +2836,7 @@
         }
 
         const editId = (adminRoomEditId ? adminRoomEditId.value : '').trim();
+        const chatRepo = global.QGChatRepository;
         try {
           if (editId) {
             const names = invitedIds
@@ -2792,7 +2845,7 @@
                 return found ? found.displayName : '';
               })
               .filter(Boolean);
-            await service.updateChatRoom(editId, {
+            const partial = {
               defaultName: name,
               isPrivate: isPrivate,
               invitedUserIds: isPrivate ? invitedIds : [],
@@ -2800,15 +2853,30 @@
               participantsLabel: isPrivate
                 ? 'Privada · ' + (names.join(', ') || 'Papai')
                 : 'Pública · QG do Papai',
-            });
+            };
+            if (chatRepo && typeof chatRepo.updateRoom === 'function') {
+              await chatRepo.updateRoom(editId, partial);
+            } else {
+              await service.updateChatRoom(editId, partial);
+            }
             showToast('Sala atualizada com sucesso!', 'success');
           } else {
-            await service.createChatRoom({
-              name: name,
-              isPrivate: isPrivate,
-              invitedUserIds: invitedIds,
-              createdByUser: papaiUser,
-            });
+            if (chatRepo && typeof chatRepo.createRoom === 'function') {
+              await chatRepo.createRoom({
+                name: name,
+                isPrivate: isPrivate,
+                invitedUserIds: invitedIds,
+                createdByContract: syncChatSessionContract(papaiUser),
+                createdByUser: papaiUser,
+              });
+            } else {
+              await service.createChatRoom({
+                name: name,
+                isPrivate: isPrivate,
+                invitedUserIds: invitedIds,
+                createdByUser: papaiUser,
+              });
+            }
             showToast('Sala "' + name + '" criada!', 'success');
           }
           resetAdminRoomForm();
@@ -2851,7 +2919,7 @@
         left.appendChild(meta);
 
         const openLink = document.createElement('a');
-        openLink.href = 'chat.html?room=' + encodeURIComponent(room.id);
+        openLink.href = './modulo-chat/chat.html?room=' + encodeURIComponent(room.id);
         openLink.className = 'btn btn--primary btn--sm tactile';
         openLink.textContent = 'Abrir chat';
 
@@ -2885,7 +2953,12 @@
           simBtn.textContent = '⏱️ Simular 6h';
           simBtn.addEventListener('click', async function () {
             try {
-              await service.simulateRoomEmpty6Hours(room.id);
+              const chatRepo = global.QGChatRepository;
+              if (chatRepo && typeof chatRepo.simulateRoomEmpty6Hours === 'function') {
+                await chatRepo.simulateRoomEmpty6Hours(room.id);
+              } else {
+                await service.simulateRoomEmpty6Hours(room.id);
+              }
               showToast('Sala expirada (6h vazia) e arquivada no Histórico do Papai!', 'success');
             } catch (err) {
               showToast(err.message || 'Erro ao simular expiração.', 'error');
@@ -2903,7 +2976,12 @@
               return;
             }
             pendingDeleteRoomId = null;
-            await service.deleteChatRoom(room.id);
+            const chatRepo = global.QGChatRepository;
+            if (chatRepo && typeof chatRepo.deleteRoom === 'function') {
+              await chatRepo.deleteRoom(room.id);
+            } else {
+              await service.deleteChatRoom(room.id);
+            }
             showToast('Sala removida.', 'success');
           });
 
@@ -2919,10 +2997,16 @@
 
     function renderAdminChatHistory() {
       if (!adminChatHistoryList) return;
-      const expired = (adminChatRoomsCache || [])
+      const byRoomId = new Map();
+      (adminChatHistoryCache || []).forEach(function (entry) {
+        if (entry && entry.id) byRoomId.set(entry.id, entry);
+      });
+      (adminChatRoomsCache || [])
         .filter(function (r) { return !r.isFixed && r.status === 'expired'; })
-        .slice()
-        .reverse();
+        .forEach(function (r) {
+          if (!byRoomId.has(r.id)) byRoomId.set(r.id, r);
+        });
+      const expired = Array.from(byRoomId.values()).reverse();
 
       adminChatHistoryList.innerHTML = '';
       if (expired.length === 0) {
@@ -2933,7 +3017,10 @@
       }
 
       expired.forEach(function (room) {
-        const msgs = (adminChatMessagesCache || []).filter(function (m) { return m.roomId === room.id; });
+        const msgs =
+          Array.isArray(room.messages) && room.messages.length > 0
+            ? room.messages
+            : (adminChatMessagesCache || []).filter(function (m) { return m.roomId === room.id; });
         const row = document.createElement('div');
         row.className = 'invite-row';
 
@@ -2974,9 +3061,12 @@
           adminChatHistoryViewer.innerHTML = '';
           return;
         }
-        const roomMsgs = (adminChatMessagesCache || []).filter(function (m) {
-          return m.roomId === targetRoom.id;
-        });
+        const roomMsgs =
+          Array.isArray(targetRoom.messages) && targetRoom.messages.length > 0
+            ? targetRoom.messages
+            : (adminChatMessagesCache || []).filter(function (m) {
+                return m.roomId === targetRoom.id;
+              });
 
         adminChatHistoryViewer.hidden = false;
         adminChatHistoryViewer.innerHTML = '';
@@ -3120,7 +3210,12 @@
           delBtn.className = 'btn btn--danger-outline btn--sm tactile';
           delBtn.textContent = 'Excluir';
           delBtn.addEventListener('click', async function () {
-            await service.deleteStickerOrEmoji(item.id);
+            const chatRepo = global.QGChatRepository;
+            if (chatRepo && typeof chatRepo.deleteStickerOrEmoji === 'function') {
+              await chatRepo.deleteStickerOrEmoji(item.id);
+            } else {
+              await service.deleteStickerOrEmoji(item.id);
+            }
             showToast('Item removido da camada.', 'success');
           });
 
@@ -3162,14 +3257,20 @@
           return;
         }
 
-        await service.addStickerOrEmoji({
+        const stickerPayload = {
           kind: kind,
           layer: layer,
           label: label,
           symbol: symbol,
           anim: anim,
           imageUrl: imageUrl,
-        });
+        };
+        const chatRepo = global.QGChatRepository;
+        if (chatRepo && typeof chatRepo.addStickerOrEmoji === 'function') {
+          await chatRepo.addStickerOrEmoji(stickerPayload);
+        } else {
+          await service.addStickerOrEmoji(stickerPayload);
+        }
 
         pendingStickerImageData = '';
         if (stickerLabelInput) stickerLabelInput.value = '';
@@ -3319,21 +3420,46 @@
       adminGalleryUserSelect.addEventListener('change', renderAdminUserGallery);
     }
 
-    service.subscribeToChatRooms(function (rooms) {
-      adminChatRoomsCache = rooms || [];
-      renderAdminChatRooms();
-      renderAdminChatHistory();
-    });
+    const adminChatRepo = global.QGChatRepository;
+    if (adminChatRepo && typeof adminChatRepo.subscribeRooms === 'function') {
+      adminChatRepo.subscribeRooms(function (rooms) {
+        adminChatRoomsCache = rooms || [];
+        renderAdminChatRooms();
+        renderAdminChatHistory();
+      });
+      adminChatRepo.subscribeMessages(function (msgs) {
+        adminChatMessagesCache = msgs || [];
+        renderAdminChatHistory();
+      });
+      adminChatRepo.subscribeHistory(function (hist) {
+        adminChatHistoryCache = hist || [];
+        renderAdminChatHistory();
+      });
+      adminChatRepo.subscribeStickers(function (items) {
+        adminStickersCache = items || [];
+        renderAdminStickers();
+      });
+      adminChatRepo.subscribeMediaMeta(function () {
+        papaiGalleryController.refresh();
+        renderAdminUserGallery();
+      });
+    } else {
+      service.subscribeToChatRooms(function (rooms) {
+        adminChatRoomsCache = rooms || [];
+        renderAdminChatRooms();
+        renderAdminChatHistory();
+      });
 
-    service.subscribeToChatMessages(function (msgs) {
-      adminChatMessagesCache = msgs || [];
-      renderAdminChatHistory();
-    });
+      service.subscribeToChatMessages(function (msgs) {
+        adminChatMessagesCache = msgs || [];
+        renderAdminChatHistory();
+      });
 
-    service.subscribeToStickers(function (items) {
-      adminStickersCache = items || [];
-      renderAdminStickers();
-    });
+      service.subscribeToStickers(function (items) {
+        adminStickersCache = items || [];
+        renderAdminStickers();
+      });
+    }
 
     service.subscribeToMediaLibrary(function () {
       papaiGalleryController.refresh();
@@ -3547,14 +3673,27 @@
       childEditProfileController.refresh();
     });
 
-    service.subscribeToChatRooms(function (rooms) {
-      currentChatRooms = rooms || [];
-      childChatRoomsController.render(currentChatRooms, currentUser, allUsersCache);
-    });
+    const childChatRepo = global.QGChatRepository;
+    if (childChatRepo && typeof childChatRepo.subscribeRooms === 'function') {
+      childChatRepo.subscribeRooms(function (rooms) {
+        currentChatRooms = rooms || [];
+        childChatRoomsController.render(currentChatRooms, currentUser, allUsersCache);
+      });
+    } else {
+      service.subscribeToChatRooms(function (rooms) {
+        currentChatRooms = rooms || [];
+        childChatRoomsController.render(currentChatRooms, currentUser, allUsersCache);
+      });
+    }
 
     service.subscribeToMediaLibrary(function () {
       childGalleryController.refresh();
     });
+    if (childChatRepo && typeof childChatRepo.subscribeMediaMeta === 'function') {
+      childChatRepo.subscribeMediaMeta(function () {
+        childGalleryController.refresh();
+      });
+    }
 
     service.subscribeToInvites(function (invites) {
       currentInvites = invites || [];
@@ -3580,7 +3719,7 @@
 
       if (chatLink) {
         chatLink.hidden = perms.chat === false;
-        chatLink.href = 'chat.html';
+        chatLink.href = './modulo-chat/chat.html';
       }
       if (jogosLink) {
         jogosLink.hidden = perms.jogos === false;
@@ -3666,914 +3805,9 @@
   }
 
   // =========================================================================
-  // 4. Controlador da Sala de Chat Local (chat.html)
+  // 4. Módulo de Chat Isolado em ./modulo-chat/ (chat.html + chat.js)
   // =========================================================================
-  function initChatPage(service) {
-    const roomTitleEl = document.getElementById('chat-room-title');
-    const roomParticipantsEl = document.getElementById('chat-room-participants');
-    const noSessionEl = document.getElementById('chat-no-session');
-    const workspaceEl = document.getElementById('chat-workspace');
-    const roomSwitcherEl = document.getElementById('chat-room-switcher');
-    const privacyBadgeEl = document.getElementById('chat-room-privacy-badge');
-    const simulate6hBtn = document.getElementById('btn-chat-simulate-6h');
 
-    const creatorRequestsBar = document.getElementById('chat-creator-requests-bar');
-    const creatorRequestsList = document.getElementById('chat-creator-requests-list');
-    const accessGateEl = document.getElementById('chat-access-gate');
-    const gateTitleEl = document.getElementById('chat-gate-title');
-    const gateDescEl = document.getElementById('chat-gate-desc');
-    const requestJoinBtn = document.getElementById('btn-chat-request-join');
-
-    const conversationBoxEl = document.getElementById('chat-conversation-box');
-    const messagesAreaEl = document.getElementById('chat-messages-area');
-
-    const pickerDrawerEl = document.getElementById('chat-picker-drawer');
-    const closePickerBtn = document.getElementById('btn-chat-close-picker');
-    const stickersPanelEl = document.getElementById('chat-stickers-panel');
-    const stickersGridEl = document.getElementById('chat-stickers-grid');
-    const emojisPanelEl = document.getElementById('chat-emojis-panel');
-    const customEmojisWrapEl = document.getElementById('chat-custom-emojis-wrap');
-    const customEmojisGridEl = document.getElementById('chat-custom-emojis-grid');
-    const nativeEmojisGridEl = document.getElementById('chat-native-emojis-grid');
-
-    const mediaSheetEl = document.getElementById('chat-media-sheet');
-    const closeMediaBtn = document.getElementById('btn-chat-close-media');
-    const galleryFileInput = document.getElementById('chat-gallery-file');
-    const cameraFileInput = document.getElementById('chat-camera-file');
-
-    const recordingBarEl = document.getElementById('chat-recording-bar');
-    const recordingStatusEl = document.getElementById('chat-recording-status');
-    const recordingTimerEl = document.getElementById('chat-recording-timer');
-    const cancelAudioBtn = document.getElementById('btn-chat-cancel-audio');
-    const sendAudioBtn = document.getElementById('btn-chat-send-audio');
-
-    const composerForm = document.getElementById('chat-composer-form');
-    const togglePickerBtn = document.getElementById('btn-chat-toggle-picker');
-    const textInput = document.getElementById('chat-text-input');
-    const toggleMediaBtn = document.getElementById('btn-chat-toggle-media');
-    const recordAudioBtn = document.getElementById('btn-chat-record-audio');
-
-    const NATIVE_EMOJIS = [
-      '😀', '😂', '🥳', '😍', '🤩', '😎', '🤗',
-      '🙌', '👍', '❤️', '🔥', '⭐', '🚀', '🎮',
-      '🏆', '🎉', '🦄', '👑', '⚽', '🍕', '🍦',
-    ];
-
-    const urlParams = new URLSearchParams(global.location.search);
-    let selectedRoomId = urlParams.get('room') || '';
-
-    let currentUser = null;
-    let allUsers = [];
-    let allRooms = [];
-    let allMessages = [];
-    let allStickers = [];
-    let enteredRoomId = '';
-    let activePickerTab = 'stickers';
-    let lastRenderedCount = -1;
-    let lastRenderedRoomId = '';
-
-    let recTimerId = null;
-    let recStartTs = 0;
-    let recElapsedSec = 0;
-    let mediaRecorder = null;
-    let mediaStream = null;
-    let audioChunks = [];
-    let activeSimAudioTimer = null;
-
-    function formatClockTime(iso) {
-      const dt = iso ? new Date(iso) : new Date();
-      return dt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-    }
-
-    function formatMmSs(totalSec) {
-      const sec = Math.max(0, Math.floor(totalSec || 0));
-      const m = String(Math.floor(sec / 60)).padStart(2, '0');
-      const s = String(sec % 60).padStart(2, '0');
-      return m + ':' + s;
-    }
-
-    function getVisibleStickersAndEmojisForUser() {
-      if (!currentUser) return [];
-      const isPapai = currentUser.rank === 'General' || currentUser.profileKind === 'papai';
-      const userSex = currentUser.sex || 'Masculino';
-      return (allStickers || []).filter(function (item) {
-        const layer = item.layer || 'neutro';
-        if (isPapai) return true;
-        if (layer === 'neutro') return true;
-        if (userSex === 'Feminino') return layer === 'menina';
-        return layer === 'menino';
-      });
-    }
-
-    function getRoomDisplayTitle(room) {
-      if (!room) return 'Sala de Chat';
-      const kind = currentUser && currentUser.profileKind ? currentUser.profileKind : '';
-      return (room.nameByProfile && kind && room.nameByProfile[kind]) || room.defaultName || 'Sala';
-    }
-
-    function getCurrentRoom() {
-      if (!currentUser || !allRooms.length) return null;
-      const filtered = service.filterChatRoomsForUser(allRooms, currentUser);
-      const accessible = [];
-      const seen = new Set();
-      filtered.fixedRooms.concat(filtered.activeRooms).forEach(function (r) {
-        if (!seen.has(r.id)) {
-          seen.add(r.id);
-          accessible.push(r);
-        }
-      });
-
-      const explicit = selectedRoomId
-        ? allRooms.find(function (r) { return r.id === selectedRoomId; })
-        : null;
-      if (explicit) return explicit;
-      return accessible[0] || allRooms[0] || null;
-    }
-
-    function syncRoomPresence(room, hasAccess) {
-      if (!currentUser) return;
-      const targetId = room && hasAccess && room.status !== 'expired' ? room.id : '';
-      if (enteredRoomId && enteredRoomId !== targetId) {
-        service.leaveChatRoom(enteredRoomId, currentUser.id);
-        enteredRoomId = '';
-      }
-      if (targetId && enteredRoomId !== targetId) {
-        enteredRoomId = targetId;
-        service.enterChatRoom(targetId, currentUser);
-      }
-    }
-
-    global.addEventListener('beforeunload', function () {
-      if (enteredRoomId && currentUser) {
-        service.leaveChatRoom(enteredRoomId, currentUser.id);
-      }
-    });
-
-    function playSimChime() {
-      try {
-        const AudioCtx = global.AudioContext || global.webkitAudioContext;
-        if (!AudioCtx) return;
-        const ctx = new AudioCtx();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(520, ctx.currentTime);
-        osc.frequency.exponentialRampToValueAtTime(760, ctx.currentTime + 0.14);
-        gain.gain.setValueAtTime(0.06, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.22);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start();
-        osc.stop(ctx.currentTime + 0.23);
-      } catch (err) {
-        // Ignora se bloqueado pelo navegador
-      }
-    }
-
-    function renderPickerDrawer() {
-      const allowedItems = getVisibleStickersAndEmojisForUser();
-      const stickers = allowedItems.filter(function (i) { return i.kind !== 'emoji'; });
-      const customEmojis = allowedItems.filter(function (i) { return i.kind === 'emoji'; });
-
-      if (stickersPanelEl) stickersPanelEl.hidden = activePickerTab !== 'stickers';
-      if (emojisPanelEl) emojisPanelEl.hidden = activePickerTab !== 'emojis';
-      if (pickerDrawerEl) {
-        pickerDrawerEl.querySelectorAll('[data-picker-tab]').forEach(function (tabBtn) {
-          tabBtn.classList.toggle('is-active', tabBtn.dataset.pickerTab === activePickerTab);
-        });
-      }
-
-      if (stickersGridEl) {
-        stickersGridEl.innerHTML = '';
-        if (stickers.length === 0) {
-          stickersGridEl.innerHTML =
-            '<p style="grid-column:1/-1;margin:0;font-size:12px;color:var(--text-muted);">Nenhuma figurinha disponível.</p>';
-        } else {
-          stickers.forEach(function (stk) {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'chat-sticker-pick-btn tactile';
-            btn.style.background = stk.bgColor || '#eff6ff';
-
-            const safeImg = sanitizeSafeUrl(stk.imageUrl);
-            if (safeImg) {
-              const img = document.createElement('img');
-              img.src = safeImg;
-              img.alt = stk.label || 'Figurinha';
-              btn.appendChild(img);
-            } else {
-              const sym = document.createElement('span');
-              sym.textContent = stk.symbol || '⭐';
-              btn.appendChild(sym);
-            }
-
-            const small = document.createElement('small');
-            small.textContent = stk.label || 'Figurinha';
-            btn.appendChild(small);
-
-            btn.addEventListener('click', async function () {
-              const room = getCurrentRoom();
-              if (!room || !currentUser) return;
-              await service.sendChatMessage(room.id, {
-                senderId: currentUser.id,
-                senderName: currentUser.displayName || currentUser.username,
-                senderSex: currentUser.sex,
-                senderAvatarUrl: currentUser.avatarUrl || '',
-                type: 'sticker',
-                sticker: stk,
-              });
-              if (pickerDrawerEl) pickerDrawerEl.hidden = true;
-            });
-
-            stickersGridEl.appendChild(btn);
-          });
-        }
-      }
-
-      if (customEmojisWrapEl && customEmojisGridEl) {
-        customEmojisWrapEl.hidden = customEmojis.length === 0;
-        customEmojisGridEl.innerHTML = '';
-        customEmojis.forEach(function (em) {
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'chat-emoji-pick-btn tactile';
-          btn.title = em.label || 'Emoji';
-          btn.textContent = em.symbol || '⭐';
-          btn.addEventListener('click', function () {
-            if (!textInput) return;
-            textInput.value = (textInput.value || '') + (em.symbol || '⭐');
-            textInput.focus();
-          });
-          customEmojisGridEl.appendChild(btn);
-        });
-      }
-
-      if (nativeEmojisGridEl && nativeEmojisGridEl.children.length === 0) {
-        NATIVE_EMOJIS.forEach(function (sym) {
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'chat-emoji-pick-btn tactile';
-          btn.textContent = sym;
-          btn.addEventListener('click', function () {
-            if (!textInput) return;
-            textInput.value = (textInput.value || '') + sym;
-            textInput.focus();
-          });
-          nativeEmojisGridEl.appendChild(btn);
-        });
-      }
-    }
-
-    function renderMessages(room) {
-      if (!messagesAreaEl || !room || !currentUser) return;
-      const roomMessages = (allMessages || []).filter(function (m) {
-        if (m.roomId !== room.id) return false;
-        const hidden = Array.isArray(m.hiddenForUserIds) ? m.hiddenForUserIds : [];
-        return hidden.indexOf(currentUser.id) === -1;
-      });
-
-      const shouldAutoScroll =
-        lastRenderedRoomId !== room.id || roomMessages.length !== lastRenderedCount;
-      lastRenderedRoomId = room.id;
-      lastRenderedCount = roomMessages.length;
-
-      messagesAreaEl.innerHTML = '';
-      if (roomMessages.length === 0) {
-        messagesAreaEl.innerHTML =
-          '<p class="chat-empty-state">Nenhuma mensagem ainda. Diga um oi para a família! 👋</p>';
-        return;
-      }
-
-      roomMessages.forEach(function (msg) {
-        const isMine = msg.senderId === currentUser.id;
-        const row = document.createElement('div');
-        row.className = 'chat-msg-row ' + (isMine ? 'chat-msg-row--mine' : 'chat-msg-row--other');
-
-        const senderUser =
-          allUsers.find(function (u) { return u.id === msg.senderId; }) || {
-            displayName: msg.senderName,
-            sex: msg.senderSex,
-            avatarUrl: msg.senderAvatarUrl,
-          };
-
-        const av = document.createElement('div');
-        av.className = 'chat-msg-avatar';
-        renderAvatarContent(av, senderUser, service);
-        row.appendChild(av);
-
-        if (msg.type === 'sticker' && msg.sticker) {
-          const stkWrap = document.createElement('div');
-          stkWrap.className = 'chat-sticker-bubble';
-          stkWrap.style.background = msg.sticker.bgColor || '#eff6ff';
-
-          if (!isMine) {
-            const who = document.createElement('span');
-            who.className = 'chat-bubble__sender';
-            who.textContent = msg.senderName || 'Integrante';
-            stkWrap.appendChild(who);
-          }
-
-          const visual = document.createElement('div');
-          const anim = msg.sticker.anim || 'pulse';
-          visual.className = 'chat-sticker-visual chat-sticker-visual--' + anim;
-          const safeImg = sanitizeSafeUrl(msg.sticker.imageUrl);
-          if (safeImg) {
-            const img = document.createElement('img');
-            img.src = safeImg;
-            img.alt = msg.sticker.label || 'Figurinha';
-            visual.appendChild(img);
-          } else {
-            visual.textContent = msg.sticker.symbol || '⭐';
-          }
-          stkWrap.appendChild(visual);
-
-          const lbl = document.createElement('span');
-          lbl.className = 'chat-sticker-label';
-          lbl.textContent = msg.sticker.label || 'Figurinha';
-          stkWrap.appendChild(lbl);
-
-          const tm = document.createElement('span');
-          tm.className = 'chat-bubble__time';
-          tm.style.color = 'var(--text-muted)';
-          tm.textContent = formatClockTime(msg.createdAt);
-          stkWrap.appendChild(tm);
-
-          row.appendChild(stkWrap);
-          messagesAreaEl.appendChild(row);
-          return;
-        }
-
-        const bubble = document.createElement('div');
-        bubble.className = 'chat-bubble';
-
-        if (!isMine) {
-          const senderSpan = document.createElement('span');
-          senderSpan.className = 'chat-bubble__sender';
-          senderSpan.textContent = msg.senderName || 'Integrante';
-          bubble.appendChild(senderSpan);
-        }
-
-        if (msg.type === 'image') {
-          const safeImg = sanitizeSafeUrl(msg.mediaUrl);
-          if (safeImg) {
-            const img = document.createElement('img');
-            img.className = 'chat-media-thumb';
-            img.src = safeImg;
-            img.alt = msg.mediaLabel || 'Foto enviada';
-            bubble.appendChild(img);
-          }
-        } else if (msg.type === 'video') {
-          const safeVid = sanitizeSafeUrl(msg.mediaUrl);
-          if (safeVid) {
-            const vid = document.createElement('video');
-            vid.className = 'chat-media-video';
-            vid.controls = true;
-            vid.playsInline = true;
-            vid.src = safeVid;
-            bubble.appendChild(vid);
-          } else {
-            const note = document.createElement('p');
-            note.className = 'chat-bubble__text';
-            note.textContent = '🎬 Vídeo local (' + (msg.mediaLabel || 'arquivo') + ')';
-            bubble.appendChild(note);
-          }
-        } else if (msg.type === 'audio') {
-          const safeAudio = sanitizeSafeUrl(msg.audioUrl);
-          if (safeAudio && !msg.isSimulatedAudio) {
-            const audioEl = document.createElement('audio');
-            audioEl.className = 'chat-audio-native';
-            audioEl.controls = true;
-            audioEl.src = safeAudio;
-            bubble.appendChild(audioEl);
-          } else {
-            const durSec = Math.max(1, Number(msg.audioDurationSec) || 3);
-            const player = document.createElement('div');
-            player.className = 'chat-audio-sim';
-
-            const playBtn = document.createElement('button');
-            playBtn.type = 'button';
-            playBtn.className = 'chat-audio-play-btn tactile';
-            playBtn.textContent = '▶';
-            playBtn.setAttribute('aria-label', 'Ouvir mensagem de áudio');
-
-            const wave = document.createElement('div');
-            wave.className = 'chat-audio-wave';
-            const fill = document.createElement('div');
-            fill.className = 'chat-audio-wave__fill';
-            wave.appendChild(fill);
-
-            const durSpan = document.createElement('span');
-            durSpan.className = 'chat-audio-dur';
-            durSpan.textContent = formatMmSs(durSec);
-
-            let playing = false;
-            playBtn.addEventListener('click', function () {
-              if (activeSimAudioTimer) {
-                clearInterval(activeSimAudioTimer);
-                activeSimAudioTimer = null;
-              }
-              if (playing) {
-                playing = false;
-                playBtn.textContent = '▶';
-                fill.style.width = '0%';
-                return;
-              }
-              playing = true;
-              playBtn.textContent = '⏸';
-              playSimChime();
-              const started = Date.now();
-              const totalMs = durSec * 1000;
-              activeSimAudioTimer = setInterval(function () {
-                const pct = Math.min(100, ((Date.now() - started) / totalMs) * 100);
-                fill.style.width = pct + '%';
-                if (pct >= 100) {
-                  clearInterval(activeSimAudioTimer);
-                  activeSimAudioTimer = null;
-                  playing = false;
-                  playBtn.textContent = '▶';
-                  setTimeout(function () { fill.style.width = '0%'; }, 250);
-                }
-              }, 80);
-            });
-
-            player.appendChild(playBtn);
-            player.appendChild(wave);
-            player.appendChild(durSpan);
-            bubble.appendChild(player);
-          }
-        } else {
-          const textP = document.createElement('p');
-          textP.className = 'chat-bubble__text';
-          textP.textContent = msg.text || '';
-          bubble.appendChild(textP);
-        }
-
-        const timeSpan = document.createElement('span');
-        timeSpan.className = 'chat-bubble__time';
-        timeSpan.textContent = formatClockTime(msg.createdAt);
-        bubble.appendChild(timeSpan);
-
-        row.appendChild(bubble);
-        messagesAreaEl.appendChild(row);
-      });
-
-      if (shouldAutoScroll) {
-        messagesAreaEl.scrollTop = messagesAreaEl.scrollHeight;
-      }
-    }
-
-    function renderChatWorkspace() {
-      if (!currentUser) {
-        if (noSessionEl) noSessionEl.hidden = false;
-        if (workspaceEl) workspaceEl.hidden = true;
-        return;
-      }
-
-      if (noSessionEl) noSessionEl.hidden = true;
-      if (workspaceEl) workspaceEl.hidden = false;
-      service.setUserOnline(currentUser);
-
-      const isPapai = currentUser.rank === 'General' || currentUser.profileKind === 'papai';
-      const perms = currentUser.permissions || {};
-      if (!isPapai && perms.chat === false) {
-        if (conversationBoxEl) conversationBoxEl.hidden = true;
-        if (accessGateEl) accessGateEl.hidden = false;
-        if (gateTitleEl) gateTitleEl.textContent = 'Chat bloqueado para este perfil';
-        if (gateDescEl) gateDescEl.textContent = 'Peça ao Papai para liberar a permissão de Chat.';
-        if (requestJoinBtn) requestJoinBtn.hidden = true;
-        return;
-      }
-
-      const filtered = service.filterChatRoomsForUser(allRooms, currentUser);
-      const switcherRooms = [];
-      const seen = new Set();
-      filtered.fixedRooms.concat(filtered.activeRooms).forEach(function (r) {
-        if (!seen.has(r.id)) {
-          seen.add(r.id);
-          switcherRooms.push(r);
-        }
-      });
-
-      const currentRoom = getCurrentRoom();
-      if (currentRoom && !selectedRoomId) {
-        selectedRoomId = currentRoom.id;
-      }
-
-      if (roomSwitcherEl) {
-        roomSwitcherEl.innerHTML = '';
-        switcherRooms.forEach(function (r) {
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'chat-room-pill tactile' + (currentRoom && r.id === currentRoom.id ? ' is-active' : '');
-          btn.textContent = (r.isPrivate ? '🔒 ' : r.isFixed ? '💬 ' : '🟢 ') + getRoomDisplayTitle(r);
-          btn.addEventListener('click', function () {
-            selectedRoomId = r.id;
-            renderChatWorkspace();
-          });
-          roomSwitcherEl.appendChild(btn);
-        });
-      }
-
-      if (!currentRoom) {
-        if (roomTitleEl) roomTitleEl.textContent = 'Nenhuma sala disponível';
-        if (roomParticipantsEl) roomParticipantsEl.textContent = 'Volte ao Lobby para criar uma sala';
-        if (conversationBoxEl) conversationBoxEl.hidden = true;
-        return;
-      }
-
-      if (roomTitleEl) roomTitleEl.textContent = getRoomDisplayTitle(currentRoom);
-      if (roomParticipantsEl) {
-        roomParticipantsEl.textContent = currentRoom.participantsLabel || 'Família no QG';
-      }
-      if (privacyBadgeEl) {
-        if (currentRoom.status === 'expired') privacyBadgeEl.textContent = '⏱️ Expirada (6h)';
-        else if (currentRoom.isFixed) privacyBadgeEl.textContent = '📌 Fixa';
-        else if (currentRoom.isPrivate) privacyBadgeEl.textContent = '🔒 Privada';
-        else privacyBadgeEl.textContent = '🟢 Pública';
-      }
-
-      const hasDirectAccess = service.canUserAccessRoomDirectly(currentRoom, currentUser);
-      if (simulate6hBtn) {
-        simulate6hBtn.hidden =
-          Boolean(currentRoom.isFixed) || currentRoom.status === 'expired' || !hasDirectAccess;
-      }
-
-      // Barra de pedidos de entrada para o criador (salas públicas)
-      const isCreatorOrPapai = isPapai || currentRoom.createdById === currentUser.id;
-      const pendingReqs = (Array.isArray(currentRoom.joinRequests) ? currentRoom.joinRequests : []).filter(
-        function (rq) { return rq.status === 'pending'; }
-      );
-      if (creatorRequestsBar && creatorRequestsList) {
-        const showReqBar =
-          isCreatorOrPapai &&
-          !currentRoom.isFixed &&
-          !currentRoom.isPrivate &&
-          currentRoom.status !== 'expired' &&
-          pendingReqs.length > 0;
-        creatorRequestsBar.hidden = !showReqBar;
-        creatorRequestsList.innerHTML = '';
-        if (showReqBar) {
-          pendingReqs.forEach(function (rq) {
-            const row = document.createElement('div');
-            row.className = 'chat-request-item';
-
-            const nameSpan = document.createElement('strong');
-            nameSpan.textContent = (rq.displayName || 'Integrante') + ' pediu para entrar';
-
-            const btns = document.createElement('div');
-            btns.style.display = 'flex';
-            btns.style.gap = '6px';
-
-            const accBtn = document.createElement('button');
-            accBtn.type = 'button';
-            accBtn.className = 'btn btn--success btn--sm tactile';
-            accBtn.textContent = 'Aceitar';
-            accBtn.addEventListener('click', async function () {
-              await service.respondJoinRequest(currentRoom.id, rq.userId, true);
-              showToast((rq.displayName || 'Integrante') + ' entrou na sala!', 'success');
-            });
-
-            const rejBtn = document.createElement('button');
-            rejBtn.type = 'button';
-            rejBtn.className = 'btn btn--danger-outline btn--sm tactile';
-            rejBtn.textContent = 'Recusar';
-            rejBtn.addEventListener('click', async function () {
-              await service.respondJoinRequest(currentRoom.id, rq.userId, false);
-              showToast('Pedido recusado.', 'success');
-            });
-
-            btns.appendChild(accBtn);
-            btns.appendChild(rejBtn);
-            row.appendChild(nameSpan);
-            row.appendChild(btns);
-            creatorRequestsList.appendChild(row);
-          });
-        }
-      }
-
-      if (currentRoom.status === 'expired' && !isPapai) {
-        syncRoomPresence(currentRoom, false);
-        if (conversationBoxEl) conversationBoxEl.hidden = true;
-        if (accessGateEl) accessGateEl.hidden = false;
-        if (gateTitleEl) gateTitleEl.textContent = '⏱️ Sala encerrada após 6h vazia';
-        if (gateDescEl) {
-          gateDescEl.textContent =
-            'Esta sala ficou 6 horas sem participantes e foi arquivada no Histórico do Papai.';
-        }
-        if (requestJoinBtn) requestJoinBtn.hidden = true;
-        return;
-      }
-
-      if (!hasDirectAccess) {
-        syncRoomPresence(currentRoom, false);
-        if (conversationBoxEl) conversationBoxEl.hidden = true;
-        if (accessGateEl) accessGateEl.hidden = false;
-
-        if (currentRoom.isPrivate) {
-          if (gateTitleEl) gateTitleEl.textContent = '🔒 Sala Privada';
-          if (gateDescEl) {
-            gateDescEl.textContent = 'Apenas os participantes convidados podem acessar esta sala.';
-          }
-          if (requestJoinBtn) requestJoinBtn.hidden = true;
-        } else {
-          const myReq = (currentRoom.joinRequests || []).find(function (rq) {
-            return rq.userId === currentUser.id;
-          });
-          if (myReq && myReq.status === 'pending') {
-            if (gateTitleEl) gateTitleEl.textContent = '⏳ Aguardando aprovação';
-            if (gateDescEl) {
-              gateDescEl.textContent =
-                'Seu pedido foi enviado para ' + (currentRoom.createdByName || 'quem criou a sala') + '.';
-            }
-            if (requestJoinBtn) requestJoinBtn.hidden = true;
-          } else if (myReq && myReq.status === 'rejected') {
-            if (gateTitleEl) gateTitleEl.textContent = 'Entrada não autorizada';
-            if (gateDescEl) {
-              gateDescEl.textContent = 'O criador da sala não autorizou sua entrada desta vez.';
-            }
-            if (requestJoinBtn) requestJoinBtn.hidden = true;
-          } else {
-            if (gateTitleEl) gateTitleEl.textContent = '🟢 Sala Pública';
-            if (gateDescEl) {
-              gateDescEl.textContent =
-                'Peça permissão para ' +
-                (currentRoom.createdByName || 'quem criou a sala') +
-                ' aceitar você.';
-            }
-            if (requestJoinBtn) requestJoinBtn.hidden = false;
-          }
-        }
-        return;
-      }
-
-      if (accessGateEl) accessGateEl.hidden = true;
-      if (conversationBoxEl) conversationBoxEl.hidden = false;
-      syncRoomPresence(currentRoom, true);
-      renderPickerDrawer();
-      renderMessages(currentRoom);
-    }
-
-    if (requestJoinBtn) {
-      requestJoinBtn.addEventListener('click', async function () {
-        const room = getCurrentRoom();
-        if (!room || !currentUser) return;
-        await service.requestJoinPublicRoom(room.id, currentUser);
-        showToast('Pedido de entrada enviado!', 'success');
-      });
-    }
-
-    if (simulate6hBtn) {
-      simulate6hBtn.addEventListener('click', async function () {
-        const room = getCurrentRoom();
-        if (!room || room.isFixed) return;
-        try {
-          await service.simulateRoomEmpty6Hours(room.id);
-          showToast('Sala expirada (6h vazia) e salva no Histórico do Papai!', 'success');
-        } catch (err) {
-          showToast(err.message || 'Erro ao simular 6h.', 'error');
-        }
-      });
-    }
-
-    if (togglePickerBtn && pickerDrawerEl) {
-      togglePickerBtn.addEventListener('click', function () {
-        const nextOpen = pickerDrawerEl.hidden;
-        pickerDrawerEl.hidden = !nextOpen;
-        if (mediaSheetEl) mediaSheetEl.hidden = true;
-        if (nextOpen) renderPickerDrawer();
-      });
-    }
-
-    if (closePickerBtn && pickerDrawerEl) {
-      closePickerBtn.addEventListener('click', function () {
-        pickerDrawerEl.hidden = true;
-      });
-    }
-
-    if (pickerDrawerEl) {
-      pickerDrawerEl.addEventListener('click', function (event) {
-        const tabBtn = event.target.closest('[data-picker-tab]');
-        if (!tabBtn) return;
-        activePickerTab = tabBtn.dataset.pickerTab || 'stickers';
-        renderPickerDrawer();
-      });
-    }
-
-    if (toggleMediaBtn && mediaSheetEl) {
-      toggleMediaBtn.addEventListener('click', function () {
-        const nextOpen = mediaSheetEl.hidden;
-        mediaSheetEl.hidden = !nextOpen;
-        if (pickerDrawerEl) pickerDrawerEl.hidden = true;
-      });
-    }
-
-    if (closeMediaBtn && mediaSheetEl) {
-      closeMediaBtn.addEventListener('click', function () {
-        mediaSheetEl.hidden = true;
-      });
-    }
-
-    async function handleChatMediaUpload(inputEl) {
-      const file = inputEl && inputEl.files && inputEl.files[0];
-      if (!file) return;
-      const room = getCurrentRoom();
-      if (!room || !currentUser) {
-        inputEl.value = '';
-        return;
-      }
-      try {
-        const media = await service.saveChatMediaPreview(file);
-        await service.sendChatMessage(room.id, {
-          senderId: currentUser.id,
-          senderName: currentUser.displayName || currentUser.username,
-          senderSex: currentUser.sex,
-          senderAvatarUrl: currentUser.avatarUrl || '',
-          type: media.type,
-          mediaUrl: media.url,
-          mediaLabel: media.label,
-          isLocalVideoFallback: media.isLocalVideoFallback,
-        });
-        if (mediaSheetEl) mediaSheetEl.hidden = true;
-        showToast(media.type === 'video' ? 'Vídeo enviado no chat!' : 'Foto enviada no chat!', 'success');
-      } catch (err) {
-        showToast(err.message || 'Erro ao enviar mídia.', 'error');
-      } finally {
-        inputEl.value = '';
-      }
-    }
-
-    if (galleryFileInput) {
-      galleryFileInput.addEventListener('change', function () {
-        handleChatMediaUpload(galleryFileInput);
-      });
-    }
-
-    if (cameraFileInput) {
-      cameraFileInput.addEventListener('change', function () {
-        handleChatMediaUpload(cameraFileInput);
-      });
-    }
-
-    function stopRecordingResources() {
-      if (recTimerId) {
-        clearInterval(recTimerId);
-        recTimerId = null;
-      }
-      if (mediaStream) {
-        try {
-          mediaStream.getTracks().forEach(function (t) { t.stop(); });
-        } catch (err) {
-          // ignore
-        }
-        mediaStream = null;
-      }
-      mediaRecorder = null;
-      if (recordingBarEl) recordingBarEl.hidden = true;
-    }
-
-    async function startAudioRecording() {
-      if (!recordingBarEl || !recordingBarEl.hidden) return;
-      recElapsedSec = 0;
-      recStartTs = Date.now();
-      audioChunks = [];
-      if (recordingTimerEl) recordingTimerEl.textContent = '00:00';
-      if (recordingStatusEl) recordingStatusEl.textContent = 'Gravando áudio...';
-      recordingBarEl.hidden = false;
-
-      recTimerId = setInterval(function () {
-        recElapsedSec = Math.max(0, Math.floor((Date.now() - recStartTs) / 1000));
-        if (recordingTimerEl) recordingTimerEl.textContent = formatMmSs(recElapsedSec);
-      }, 250);
-
-      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia && global.MediaRecorder) {
-        try {
-          mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          mediaRecorder = new global.MediaRecorder(mediaStream);
-          mediaRecorder.ondataavailable = function (ev) {
-            if (ev.data && ev.data.size > 0) audioChunks.push(ev.data);
-          };
-          mediaRecorder.start();
-          return;
-        } catch (err) {
-          // Fallback suave para simulação local
-        }
-      }
-      if (recordingStatusEl) recordingStatusEl.textContent = 'Gravando áudio (modo local)...';
-    }
-
-    if (recordAudioBtn) {
-      recordAudioBtn.addEventListener('click', startAudioRecording);
-    }
-
-    if (cancelAudioBtn) {
-      cancelAudioBtn.addEventListener('click', function () {
-        if (mediaRecorder && mediaRecorder.state !== 'inactive') {
-          try { mediaRecorder.stop(); } catch (err) {}
-        }
-        stopRecordingResources();
-      });
-    }
-
-    if (sendAudioBtn) {
-      sendAudioBtn.addEventListener('click', async function () {
-        const room = getCurrentRoom();
-        if (!room || !currentUser) {
-          stopRecordingResources();
-          return;
-        }
-        const durationSec = Math.max(1, recElapsedSec || Math.round((Date.now() - recStartTs) / 1000) || 2);
-
-        if (mediaRecorder && mediaRecorder.state !== 'inactive') {
-          const recorderRef = mediaRecorder;
-          await new Promise(function (resolve) {
-            recorderRef.onstop = function () { resolve(); };
-            try { recorderRef.stop(); } catch (err) { resolve(); }
-          });
-
-          if (audioChunks.length > 0) {
-            try {
-              const blob = new Blob(audioChunks, { type: recorderRef.mimeType || 'audio/webm' });
-              const audioDataUrl = await new Promise(function (resolve, reject) {
-                const reader = new FileReader();
-                reader.onload = function () { resolve(String(reader.result || '')); };
-                reader.onerror = function () { reject(new Error('Erro áudio')); };
-                reader.readAsDataURL(blob);
-              });
-              stopRecordingResources();
-              await service.sendChatMessage(room.id, {
-                senderId: currentUser.id,
-                senderName: currentUser.displayName || currentUser.username,
-                senderSex: currentUser.sex,
-                senderAvatarUrl: currentUser.avatarUrl || '',
-                type: 'audio',
-                audioUrl: audioDataUrl,
-                audioDurationSec: durationSec,
-                isSimulatedAudio: false,
-              });
-              return;
-            } catch (err) {
-              // Segue para simulação
-            }
-          }
-        }
-
-        stopRecordingResources();
-        await service.sendChatMessage(room.id, {
-          senderId: currentUser.id,
-          senderName: currentUser.displayName || currentUser.username,
-          senderSex: currentUser.sex,
-          senderAvatarUrl: currentUser.avatarUrl || '',
-          type: 'audio',
-          audioUrl: '',
-          audioDurationSec: durationSec,
-          isSimulatedAudio: true,
-        });
-      });
-    }
-
-    if (composerForm) {
-      composerForm.addEventListener('submit', async function (event) {
-        event.preventDefault();
-        const room = getCurrentRoom();
-        if (!room || !currentUser || !textInput) return;
-        const txt = textInput.value.trim();
-        if (!txt) return;
-        textInput.value = '';
-        await service.sendChatMessage(room.id, {
-          senderId: currentUser.id,
-          senderName: currentUser.displayName || currentUser.username,
-          senderSex: currentUser.sex,
-          senderAvatarUrl: currentUser.avatarUrl || '',
-          type: 'text',
-          text: txt,
-        });
-      });
-    }
-
-    service.subscribeToUsers(function (users) {
-      allUsers = users || [];
-      const uid = service.getSessionUserId();
-      currentUser = allUsers.find(function (u) {
-        return u.id === uid && u.approvalStatus === 'approved';
-      }) || null;
-      renderChatWorkspace();
-    });
-
-    service.subscribeToChatRooms(function (rooms) {
-      allRooms = rooms || [];
-      renderChatWorkspace();
-    });
-
-    service.subscribeToChatMessages(function (msgs) {
-      allMessages = msgs || [];
-      renderChatWorkspace();
-    });
-
-    service.subscribeToStickers(function (items) {
-      allStickers = items || [];
-      renderPickerDrawer();
-    });
-  }
 
   // =========================================================================
   // 5. Controlador da Página de Validação por Área / Módulo (validacao.html)
@@ -4595,7 +3829,7 @@
       const broken = (items || []).filter(function (i) { return i.status === 'error'; });
       if (broken.length === 0) return '';
       const lines = [
-        'LOG DE CORREÇÕES — QG DO PAPAI (versao_v1.3)',
+        'LOG DE CORREÇÕES — QG DO PAPAI (versao_v1.4)',
         'Por favor, corrija os itens marcados com problema na validação:',
         '',
       ];
@@ -4641,9 +3875,9 @@
           note: 'Atualização 2.4 (sobre 2.0 + 2.1 + 2.2 + 2.3): controle direto do Meet no Lobby/Admin do Papai (link, ligado verde/desligado cinza e entrar), Meet oculto nos usuários quando desligado, card limpo com Editar Perfil/Foto em camada organizada e Salas de Chat Ativas + 3 salas fixas (Família, Miguel/Papai, Sophia/Papai).',
         },
         modulo_3: {
-          title: 'Módulo 3.0 — Chat Local, Figurinhas, Galeria & Moderação',
-          subtitle: 'Salas públicas/privadas (6h + Histórico do Papai), figurinhas em 3 camadas, Galeria 3 blocos e moderação',
-          note: 'Simulação 100% local (localStorage): chat com texto/figurinhas/áudio/mídia, salas públicas com Aceitar/Recusar, expiração em 6h arquivada para o Papai, Galeria em 3 blocos e moderação por usuário.',
+          title: 'Módulo 3.0 — Chat Isolado, Firebase & GitHub Pages',
+          subtitle: 'Deploy GitHub Pages, pasta ./modulo-chat/ isolada, Firebase em tempo real e Galeria',
+          note: 'Build versao_v1.4: workflow GitHub Pages corrigido (enablement: true), módulo de chat isolado em ./modulo-chat/ com permissões independentes, configuração centralizada em ./firebase-config.js, histórico de 6h em chat_historico e moderação da Galeria.',
         },
       };
 
@@ -4836,7 +4070,7 @@
         const logs = await service.getValidationLogs();
         const compiled = buildErrorPrompt(logs);
         if (!compiled) {
-          showToast('Nenhum item marcado com problema! Tudo certo na versao_v1.3.', 'success');
+          showToast('Nenhum item marcado com problema! Tudo certo na versao_v1.4.', 'success');
           return;
         }
         if (previewEl) previewEl.value = compiled;
@@ -4882,7 +4116,6 @@
     if (page === 'home') initHomePage(service);
     else if (page === 'lobby') initLobbyPage(service);
     else if (page === 'profile') initProfilePage(service);
-    else if (page === 'chat') initChatPage(service);
     else if (page === 'validation') initValidationPage(service);
   });
 })(window);

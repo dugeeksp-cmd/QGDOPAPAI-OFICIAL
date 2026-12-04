@@ -1,5 +1,5 @@
 /**
- * QG do Papai — Camada de Serviço Local (Build versao_v1.3)
+ * QG do Papai — Camada de Serviço Local (Build versao_v1.4)
  *
  * Persistência local imediata no navegador via localStorage para simulação
  * completa de usuários, chat, figurinhas, salas e galeria.
@@ -24,7 +24,7 @@
     CUSTOM_COLLECTION_PREFIX: 'qgdopapai_v2_col_',
   };
 
-  const BUILD_VERSION = 'versao_v1.3';
+  const BUILD_VERSION = 'versao_v1.4';
   const SESSION_UID_KEY = 'qgdopapai_v2_session_uid';
   const PRESENCE_TTL_MS = 60000;
   const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
@@ -277,7 +277,7 @@
     {
       id: 'alerta_boas_vindas',
       fromUser: 'Sistema QG',
-      message: 'Build versao_v1.3 ativa! Chat completo, figurinhas em 3 camadas, salas públicas/privadas e Galeria.',
+      message: 'Build versao_v1.4 ativa! GitHub Pages corrigido, Módulo de Chat isolado e Firebase configurado.',
       type: 'info',
       read: false,
       createdAt: new Date().toISOString(),
@@ -287,7 +287,7 @@
   // Sanfonas independentes por área funcional:
   // - modulo_1: Módulo 1.0 — Layout, Design & Identidade Visual
   // - modulo_2: Módulo 2.0 — Usuários, Patentes & Permissões (inclui itens 2.0, 2.1, 2.2, 2.3 e 2.4)
-  // - modulo_3: Módulo 3.0 — Chat, Salas, Figurinhas & Galeria
+  // - modulo_3: Módulo 3.0 — Chat Isolado, Firebase & GitHub Pages
   const DEFAULT_VALIDATION_ITEMS = [
     // --- MÓDULO 1.0 — Layout, Design & Identidade Visual ---
     {
@@ -548,22 +548,40 @@
       note: '',
     },
 
-    // --- MÓDULO 3.0 — Chat, Salas, Figurinhas & Galeria ---
+    // --- MÓDULO 3.0 — Chat Isolado, Firebase & GitHub Pages ---
     {
-      id: 'v3_0_chat_layout_composer',
+      id: 'v3_0_pages_deploy_fix',
       moduleGroup: 'modulo_3',
       subversion: '3.0',
-      title: '[3.0] Layout padrão da Sala de Chat com texto, áudio, imagem e vídeo (Galeria/Câmera)',
-      description: 'Cabeçalho com nome, participantes e voltar; bolhas legíveis; gravação/simulação de áudio e envio de mídia pela galeria ou câmera.',
+      title: '[3.0] Deploy online no GitHub Pages funcionando (enablement: true)',
+      description: 'Workflow .github/workflows/deploy-pages.yml ativa o Pages automaticamente e mantém o deploy FTP manual.',
       status: 'pending',
       note: '',
     },
     {
-      id: 'v3_0_stickers_emojis_3_layers',
+      id: 'v3_0_chat_isolation',
       moduleGroup: 'modulo_3',
       subversion: '3.0',
-      title: '[3.0] Seletor Figurinhas/Emojis + Gerenciador em 3 camadas diretas (Neutro, Menino, Menina)',
-      description: 'Figurinhas animadas enviadas com 1 clique, emojis padrão + personalizados e filtragem automática por sexo no chat e gestão direta no Papai.',
+      title: '[3.0] Pasta ./modulo-chat/ isolada com permissões independentes e caminhos relativos',
+      description: 'Arquivos do chat isolados com aviso de proteção, contrato de sessão simples (sem depender de patentes) e links 100% relativos.',
+      status: 'pending',
+      note: '',
+    },
+    {
+      id: 'v3_0_firebase_config',
+      moduleGroup: 'modulo_3',
+      subversion: '3.0',
+      title: '[3.0] Conexão Firebase via ./firebase-config.js em tempo real nas coleções exclusivas',
+      description: 'Sincroniza chat_salas, chat_mensagens, chat_historico, chat_midias_meta e chat_figurinhas com fallback local automático.',
+      status: 'pending',
+      note: '',
+    },
+    {
+      id: 'v3_0_chat_layout_composer',
+      moduleGroup: 'modulo_3',
+      subversion: '3.0',
+      title: '[3.0] Sala de Chat com texto, áudio, foto/vídeo e Figurinhas/Emojis em 3 camadas',
+      description: 'Envio pela galeria/câmera com URLs e metadados leves (zero Base64 pesado no Firestore) e figurinhas Neutro/Menino/Menina.',
       status: 'pending',
       note: '',
     },
@@ -571,26 +589,17 @@
       id: 'v3_0_public_private_6h_history',
       moduleGroup: 'modulo_3',
       subversion: '3.0',
-      title: '[3.0] Salas Públicas (Aceitar/Recusar), Privadas, Simulação 6h vazia e Histórico do Papai',
-      description: 'Salas nascem públicas com opção privada, criador aceita/recusa entrada em sala pública, simulação de 6h vazia move para o Histórico exclusivo do Papai.',
+      title: '[3.0] Salas Públicas (Aceitar/Recusar), Privadas e Histórico 6h em chat_historico',
+      description: 'Criador aprova/recusa entrada em sala pública; sala vazia por 6h expira e vai para o Histórico exclusivo do Papai.',
       status: 'pending',
       note: '',
     },
     {
-      id: 'v3_0_user_gallery_3_blocks',
+      id: 'v3_0_gallery_and_moderation',
       moduleGroup: 'modulo_3',
       subversion: '3.0',
-      title: '[3.0] Botão "Galeria" abaixo de "Editar Perfil" organizado em 3 blocos',
-      description: 'Mostra Fotos de Perfil, Mídia por Chat (abas separadas por conversa) e Outros Chats preservados mesmo após expiração de 6 horas.',
-      status: 'pending',
-      note: '',
-    },
-    {
-      id: 'v3_0_admin_gallery_moderation',
-      moduleGroup: 'modulo_3',
-      subversion: '3.0',
-      title: '[3.0] Galeria do Admin com seletor (Miguel, Sophia, alfabético) e Ocultar / Excluir',
-      description: 'Permite abrir a galeria de qualquer integrante no Papai e ocultar mídia só para aquele usuário ou excluir definitivamente.',
+      title: '[3.0] Galeria em 3 blocos e moderação na Galeria do Admin (Ocultar / Excluir)',
+      description: 'Mídias preservadas após expiração de 6h e controle do Admin para ocultar apenas para um usuário ou excluir definitivamente.',
       status: 'pending',
       note: '',
     },
