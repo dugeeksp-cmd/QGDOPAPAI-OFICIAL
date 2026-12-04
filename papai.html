@@ -64,6 +64,9 @@
           <button type="button" class="admin-nav-btn is-active tactile" data-admin-section="users">
             <span>👥 Usuários &amp; Permissões</span>
           </button>
+          <button type="button" class="admin-nav-btn tactile" data-admin-section="chat">
+            <span>💬 Chat, Salas &amp; Figurinhas</span>
+          </button>
           <button type="button" class="admin-nav-btn tactile" data-admin-section="approvals">
             <span>✅ Aprovações (<span id="nav-pending-count">0</span>)</span>
           </button>
@@ -71,7 +74,7 @@
             <span>🎥 Controles &amp; Brawl Stars</span>
           </button>
           <button type="button" class="admin-nav-btn tactile" data-admin-section="gallery">
-            <span>🖼️ Galeria Padrão</span>
+            <span>🖼️ Galeria &amp; Avatares</span>
           </button>
           <button type="button" class="admin-nav-btn tactile" data-admin-section="alerts">
             <span>📣 Alertas &amp; Chamadas</span>
@@ -111,6 +114,15 @@
             aria-controls="profile-edit-layer"
           >
             ✏️ Editar Perfil / Foto
+          </button>
+          <button
+            type="button"
+            id="btn-toggle-gallery"
+            class="btn btn--secondary tactile"
+            aria-expanded="false"
+            aria-controls="profile-gallery-layer"
+          >
+            🖼️ Galeria
           </button>
         </div>
       </section>
@@ -162,6 +174,40 @@
               <span>📸 Enviar nova foto pessoal</span>
             </label>
             <div id="papai-private-gallery-grid" class="photo-grid"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Camada Organizada: Galeria em 3 Blocos do Papai -->
+      <section id="profile-gallery-layer" class="panel-card profile-edit-layer" hidden aria-label="Minha Galeria">
+        <div class="panel-card__header">
+          <div>
+            <h3 class="panel-card__title">🖼️ Minha Galeria</h3>
+            <p class="panel-card__subtitle">Fotos de perfil, mídias das conversas fixas e outras salas</p>
+          </div>
+          <button type="button" id="btn-close-gallery" class="btn btn--secondary btn--sm tactile">
+            Fechar
+          </button>
+        </div>
+
+        <div class="gallery-blocks-stack">
+          <div class="profile-edit-subblock">
+            <h4 class="profile-edit-subblock__title">1. Fotos de Perfil</h4>
+            <p class="profile-edit-subblock__sub">Fotos pessoais enviadas no seu perfil</p>
+            <div id="profile-gal-profile-grid" class="photo-grid"></div>
+          </div>
+
+          <div class="profile-edit-subblock">
+            <h4 class="profile-edit-subblock__title">2. Mídia por Chat</h4>
+            <p class="profile-edit-subblock__sub">Fotos e vídeos compartilhados por conversa</p>
+            <div id="profile-gal-chat-tabs" class="gallery-tabs-row"></div>
+            <div id="profile-gal-chat-grid" class="photo-grid"></div>
+          </div>
+
+          <div class="profile-edit-subblock">
+            <h4 class="profile-edit-subblock__title">3. Outros Chats</h4>
+            <p class="profile-edit-subblock__sub">Mídias de salas criadas (preservadas mesmo após expirar em 6h)</p>
+            <div id="profile-gal-other-grid" class="photo-grid"></div>
           </div>
         </div>
       </section>
@@ -223,13 +269,13 @@
       <!-- 3. Atalhos Rápidos (Chat e Jogos) -->
       <section class="shortcuts-row" aria-label="Sistemas da família">
         <a
-          href="https://chat.qgdopapai.com.br?uid=papai&role=General"
+          href="chat.html"
           class="shortcut-card shortcut-card--chat tactile"
         >
           <div class="shortcut-card__icon" aria-hidden="true">💬</div>
           <div>
             <h3 class="shortcut-card__title">Chat</h3>
-            <p class="shortcut-card__sub">chat.qgdopapai.com.br</p>
+            <p class="shortcut-card__sub">Abrir salas e conversas locais</p>
           </div>
         </a>
         <a
@@ -390,6 +436,160 @@
         </div>
       </div>
 
+      <!-- Seção A2: Chat, Salas, Histórico (6h) & Figurinhas em 3 Camadas -->
+      <div class="admin-section-panel" data-section="chat" hidden>
+        <div class="panel-grid" style="gap: 18px;">
+          <!-- Salas de Chat & Criação/Edição -->
+          <section class="panel-card" aria-labelledby="papai-chat-rooms-admin-title">
+            <div class="panel-card__header">
+              <div>
+                <h3 id="papai-chat-rooms-admin-title" class="panel-card__title">💬 Salas de Chat (Fixas, Públicas e Privadas)</h3>
+                <p class="panel-card__subtitle">Crie ou edite salas, teste a expiração de 6h vazia e entre direto nas conversas</p>
+              </div>
+              <button type="button" id="btn-admin-toggle-history" class="btn btn--secondary btn--sm tactile">
+                📜 Histórico de Chat
+              </button>
+            </div>
+
+            <form id="admin-room-form" class="responsible-box">
+              <input type="hidden" id="admin-room-edit-id" value="" />
+              <h4 id="admin-room-form-title" class="profile-edit-subblock__title" style="margin-bottom: 10px;">
+                Criar nova sala
+              </h4>
+              <div class="field-group">
+                <label class="field-label" for="admin-room-name-input">Nome da sala</label>
+                <input
+                  id="admin-room-name-input"
+                  type="text"
+                  class="field-input"
+                  placeholder="Ex: Missão Fim de Semana, Brawl Clã..."
+                  required
+                />
+              </div>
+
+              <label class="perm-check" style="margin-bottom: 12px;">
+                <input type="checkbox" id="admin-room-private-check" />
+                <span>🔒 Criar sala privada (oculta no Lobby para quem não for convidado)</span>
+              </label>
+
+              <div id="admin-room-members-wrap" class="field-group" hidden>
+                <span class="field-label">Participantes convidados na sala privada:</span>
+                <div id="admin-room-members-grid" class="perm-grid"></div>
+              </div>
+
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="submit" id="admin-room-submit-btn" class="btn btn--primary btn--sm tactile">
+                  Salvar sala
+                </button>
+                <button type="button" id="admin-room-cancel-btn" class="btn btn--secondary btn--sm tactile" hidden>
+                  Cancelar edição
+                </button>
+              </div>
+            </form>
+
+            <div id="admin-chat-rooms-list" class="users-list"></div>
+          </section>
+
+          <!-- Histórico de Chat (Exclusivo do Papai — Salas expiradas após 6h) -->
+          <section id="admin-chat-history-card" class="panel-card" aria-labelledby="papai-chat-history-title">
+            <div class="panel-card__header">
+              <div>
+                <h3 id="papai-chat-history-title" class="panel-card__title">📜 Histórico de Chat (Exclusivo do Papai)</h3>
+                <p class="panel-card__subtitle">Salas expiradas após 6h vazias ficam arquivadas aqui com mensagens e mídias completas</p>
+              </div>
+            </div>
+            <div id="admin-chat-history-list" class="users-list"></div>
+            <div id="admin-chat-history-viewer" class="admin-history-viewer" hidden></div>
+          </section>
+
+          <!-- Gerenciador de Figurinhas e Emojis (3 Camadas Diretas) -->
+          <section class="panel-card" aria-labelledby="papai-stickers-title">
+            <div class="panel-card__header">
+              <div>
+                <h3 id="papai-stickers-title" class="panel-card__title">✨ Figurinhas &amp; Emojis (3 Camadas Diretas)</h3>
+                <p class="panel-card__subtitle">Gerencie itens diretamente em Neutro (todos), Menino (masculino) e Menina (feminino)</p>
+              </div>
+            </div>
+
+            <form id="admin-sticker-form" class="responsible-box">
+              <div class="panel-grid panel-grid--two-col" style="gap: 12px;">
+                <div class="field-group">
+                  <label class="field-label" for="sticker-kind-select">Tipo</label>
+                  <select id="sticker-kind-select" class="field-select">
+                    <option value="sticker">Figurinha animada</option>
+                    <option value="emoji">Emoji personalizado</option>
+                  </select>
+                </div>
+
+                <div class="field-group">
+                  <label class="field-label" for="sticker-layer-select">Camada direta</label>
+                  <select id="sticker-layer-select" class="field-select">
+                    <option value="neutro">Neutro (Todos)</option>
+                    <option value="menino">Menino (Masculino)</option>
+                    <option value="menina">Menina (Feminino)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="panel-grid panel-grid--two-col" style="gap: 12px;">
+                <div class="field-group">
+                  <label class="field-label" for="sticker-label-input">Nome</label>
+                  <input id="sticker-label-input" type="text" class="field-input" placeholder="Ex: Super Joinha" required />
+                </div>
+
+                <div class="field-group">
+                  <label class="field-label" for="sticker-symbol-input">Emoji / Ícone</label>
+                  <input id="sticker-symbol-input" type="text" class="field-input" placeholder="Ex: 🚀 ou 🦄" required />
+                </div>
+              </div>
+
+              <div class="panel-grid panel-grid--two-col" style="gap: 12px;">
+                <div class="field-group">
+                  <label class="field-label" for="sticker-anim-select">Animação da figurinha</label>
+                  <select id="sticker-anim-select" class="field-select">
+                    <option value="pulse">Pulso suave</option>
+                    <option value="bounce">Pulo alegre</option>
+                    <option value="float">Flutuar</option>
+                    <option value="wiggle">Balanço divertido</option>
+                  </select>
+                </div>
+
+                <div class="field-group">
+                  <label class="field-label" for="sticker-url-input">URL de imagem (opcional)</label>
+                  <input id="sticker-url-input" type="url" class="field-input" placeholder="https://... (opcional)" />
+                </div>
+              </div>
+
+              <div class="field-group">
+                <label class="upload-drop-label tactile">
+                  <input type="file" id="sticker-image-file" accept="image/png,image/jpeg,image/webp,image/gif" />
+                  <span id="sticker-file-label">🖼️ Ou enviar imagem local para figurinha (salva no navegador)</span>
+                </label>
+              </div>
+
+              <button type="submit" class="btn btn--success btn--full tactile">
+                ➕ Adicionar na camada selecionada
+              </button>
+            </form>
+
+            <div class="sticker-layers-grid">
+              <div class="sticker-layer-col">
+                <h4 class="sticker-layer-col__title">🌟 Neutro (Todos)</h4>
+                <div id="admin-stickers-neutro" class="sticker-admin-list"></div>
+              </div>
+              <div class="sticker-layer-col">
+                <h4 class="sticker-layer-col__title">👦 Menino (Masculino)</h4>
+                <div id="admin-stickers-menino" class="sticker-admin-list"></div>
+              </div>
+              <div class="sticker-layer-col">
+                <h4 class="sticker-layer-col__title">👧 Menina (Feminino)</h4>
+                <div id="admin-stickers-menina" class="sticker-admin-list"></div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+
       <!-- Seção B: Aprovações de Convites -->
       <div class="admin-section-panel" data-section="approvals" hidden>
         <section class="panel-card" aria-labelledby="papai-approvals-title">
@@ -464,7 +664,7 @@
                   id="papai-family-photo"
                   type="text"
                   class="field-input"
-                  placeholder="/uploads/padrao/familia.jpg"
+                  placeholder="./uploads/padrao/familia.jpg"
                 />
               </div>
 
@@ -538,47 +738,67 @@
         </div>
       </div>
 
-      <!-- Seção D: Galeria de Fotos Padrão -->
+      <!-- Seção D: Galeria do Admin (Por Usuário) & Galeria de Fotos Padrão -->
       <div class="admin-section-panel" data-section="gallery" hidden>
-        <section class="panel-card" aria-labelledby="papai-gallery-title">
-          <div class="panel-card__header">
-            <div>
-              <h3 id="papai-gallery-title" class="panel-card__title">Galeria de Fotos Padrão</h3>
-              <p class="panel-card__subtitle">Envia URLs via upload.php para /uploads/padrao/</p>
+        <div class="panel-grid" style="gap: 18px;">
+          <!-- Galeria do Admin: Moderação por Usuário -->
+          <section class="panel-card" aria-labelledby="papai-admin-user-gallery-title">
+            <div class="panel-card__header">
+              <div>
+                <h3 id="papai-admin-user-gallery-title" class="panel-card__title">🛡️ Galeria do Admin (Moderação por Usuário)</h3>
+                <p class="panel-card__subtitle">Escolha um integrante para visualizar suas mídias, ocultar só para ele ou excluir do sistema</p>
+              </div>
             </div>
-          </div>
 
-          <div class="field-group">
-            <label class="field-label" for="default-photo-label">Nome ou tema da foto</label>
-            <input
-              id="default-photo-label"
-              type="text"
-              class="field-input"
-              placeholder="Ex: Astronauta, Princesa, Herói..."
-            />
-          </div>
-
-          <div class="field-group">
-            <span class="field-label">Disponível para qual perfil?</span>
-            <div class="perm-grid">
-              <label class="perm-check">
-                <input type="checkbox" id="default-photo-boy" checked />
-                <span>Menino</span>
-              </label>
-              <label class="perm-check">
-                <input type="checkbox" id="default-photo-girl" checked />
-                <span>Menina</span>
-              </label>
+            <div class="field-group">
+              <label class="field-label" for="admin-gallery-user-select">Selecionar galeria do usuário</label>
+              <select id="admin-gallery-user-select" class="field-select"></select>
             </div>
-          </div>
 
-          <label class="upload-drop-label tactile">
-            <input type="file" id="default-photo-file" accept="image/jpeg,image/png,image/webp" />
-            <span>📸 Enviar foto para Galeria Padrão</span>
-          </label>
+            <div id="admin-gallery-user-grid" class="photo-grid"></div>
+          </section>
 
-          <div id="default-gallery-grid" class="photo-grid"></div>
-        </section>
+          <!-- Galeria de Fotos Padrão -->
+          <section class="panel-card" aria-labelledby="papai-gallery-title">
+            <div class="panel-card__header">
+              <div>
+                <h3 id="papai-gallery-title" class="panel-card__title">Galeria de Avatares Padrão</h3>
+                <p class="panel-card__subtitle">Avatares padrão disponíveis para Menino e Menina</p>
+              </div>
+            </div>
+
+            <div class="field-group">
+              <label class="field-label" for="default-photo-label">Nome ou tema da foto</label>
+              <input
+                id="default-photo-label"
+                type="text"
+                class="field-input"
+                placeholder="Ex: Astronauta, Princesa, Herói..."
+              />
+            </div>
+
+            <div class="field-group">
+              <span class="field-label">Disponível para qual perfil?</span>
+              <div class="perm-grid">
+                <label class="perm-check">
+                  <input type="checkbox" id="default-photo-boy" checked />
+                  <span>Menino</span>
+                </label>
+                <label class="perm-check">
+                  <input type="checkbox" id="default-photo-girl" checked />
+                  <span>Menina</span>
+                </label>
+              </div>
+            </div>
+
+            <label class="upload-drop-label tactile">
+              <input type="file" id="default-photo-file" accept="image/jpeg,image/png,image/webp" />
+              <span>📸 Enviar foto para Galeria Padrão</span>
+            </label>
+
+            <div id="default-gallery-grid" class="photo-grid"></div>
+          </section>
+        </div>
       </div>
 
       <!-- Seção E: Alertas e Chamadas -->
@@ -604,21 +824,21 @@
           />
           <span>Feito com muito amor pelo Papai ❤️</span>
         </div>
-        <a href="validacao.html" class="version-link tactile">versao_v1.2</a>
+        <a href="validacao.html" class="version-link tactile">versao_v1.3</a>
       </footer>
     </main>
 
-    <!-- Botão Flutuante Global "versao_v1.2" -->
+    <!-- Botão Flutuante Global "versao_v1.3" -->
     <a
       href="validacao.html"
       class="floating-version-btn tactile"
-      aria-label="Abrir checklist de validação versao_v1.2"
+      aria-label="Abrir checklist de validação versao_v1.3"
     >
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M9 11l3 3L22 4" />
         <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
       </svg>
-      <span>versao_v1.2</span>
+      <span>versao_v1.3</span>
     </a>
 
     <div id="toast-banner" class="toast-banner" role="status" aria-live="polite"></div>

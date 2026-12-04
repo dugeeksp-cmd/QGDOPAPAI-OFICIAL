@@ -134,7 +134,7 @@ if (!move_uploaded_file($tmpPath, $destinationPath)) {
     respondJson(500, ['ok' => false, 'error' => 'Erro ao salvar a foto no servidor.']);
 }
 
-$publicUrl = '/' . $relativeSubdir . '/' . $fileName;
+$publicUrl = './' . $relativeSubdir . '/' . $fileName;
 
 respondJson(200, [
     'ok' => true,

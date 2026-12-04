@@ -77,6 +77,15 @@
             >
               ✏️ Editar Perfil / Foto
             </button>
+            <button
+              type="button"
+              id="btn-toggle-gallery"
+              class="btn btn--secondary tactile"
+              aria-expanded="false"
+              aria-controls="profile-gallery-layer"
+            >
+              🖼️ Galeria
+            </button>
           </div>
         </section>
 
@@ -131,6 +140,40 @@
           </div>
         </section>
 
+        <!-- Camada Organizada: Galeria em 3 Blocos -->
+        <section id="profile-gallery-layer" class="panel-card profile-edit-layer" hidden aria-label="Minha Galeria">
+          <div class="panel-card__header">
+            <div>
+              <h3 class="panel-card__title">🖼️ Minha Galeria</h3>
+              <p class="panel-card__subtitle">Fotos de perfil, mídias dos seus chats e outras salas</p>
+            </div>
+            <button type="button" id="btn-close-gallery" class="btn btn--secondary btn--sm tactile">
+              Fechar
+            </button>
+          </div>
+
+          <div class="gallery-blocks-stack">
+            <div class="profile-edit-subblock">
+              <h4 class="profile-edit-subblock__title">1. Fotos de Perfil</h4>
+              <p class="profile-edit-subblock__sub">Fotos pessoais enviadas por você no perfil</p>
+              <div id="profile-gal-profile-grid" class="photo-grid"></div>
+            </div>
+
+            <div class="profile-edit-subblock">
+              <h4 class="profile-edit-subblock__title">2. Mídia por Chat</h4>
+              <p class="profile-edit-subblock__sub">Fotos e vídeos das suas conversas fixas</p>
+              <div id="profile-gal-chat-tabs" class="gallery-tabs-row"></div>
+              <div id="profile-gal-chat-grid" class="photo-grid"></div>
+            </div>
+
+            <div class="profile-edit-subblock">
+              <h4 class="profile-edit-subblock__title">3. Outros Chats</h4>
+              <p class="profile-edit-subblock__sub">Mídias preservadas de outras salas</p>
+              <div id="profile-gal-other-grid" class="photo-grid"></div>
+            </div>
+          </div>
+        </section>
+
         <!-- 2. Botão Google Meet (Oculto quando desligado) -->
         <a
           id="profile-meet-banner"
@@ -161,13 +204,13 @@
         <section class="shortcuts-row" aria-label="Sistemas da família">
           <a
             id="child-chat-link"
-            href="https://chat.qgdopapai.com.br?uid=miguel"
+            href="chat.html"
             class="shortcut-card shortcut-card--chat tactile"
           >
             <div class="shortcut-card__icon" aria-hidden="true">💬</div>
             <div>
               <h3 class="shortcut-card__title">Chat</h3>
-              <p class="shortcut-card__sub">chat.qgdopapai.com.br</p>
+              <p class="shortcut-card__sub">Conversar nas salas do QG</p>
             </div>
           </a>
           <a
@@ -206,6 +249,48 @@
               <h3 id="child-chat-rooms-title" class="panel-card__title">Salas de Chat Ativas</h3>
               <p class="panel-card__subtitle">Salas abertas agora e suas salas fixas no QG</p>
             </div>
+            <button
+              type="button"
+              id="btn-child-open-create-room"
+              class="btn btn--primary btn--sm tactile"
+              hidden
+            >
+              ➕ Criar sala
+            </button>
+          </div>
+
+          <div id="child-create-room-layer" class="create-room-drawer" hidden>
+            <form id="child-create-room-form">
+              <div class="field-group">
+                <label class="field-label" for="child-room-name-input">Nome da nova sala</label>
+                <input
+                  id="child-room-name-input"
+                  type="text"
+                  class="field-input"
+                  placeholder="Ex: Partida Brawl, Bagunça..."
+                  required
+                />
+              </div>
+
+              <label class="perm-check" style="margin-bottom: 12px;">
+                <input type="checkbox" id="child-room-private-check" />
+                <span>🔒 Criar sala privada</span>
+              </label>
+
+              <div id="child-room-members-wrap" class="field-group" hidden>
+                <span class="field-label">Quem pode entrar nesta sala privada?</span>
+                <div id="child-room-members-grid" class="perm-grid"></div>
+              </div>
+
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="submit" class="btn btn--success btn--sm tactile">
+                  Criar e abrir sala
+                </button>
+                <button type="button" id="btn-child-cancel-create-room" class="btn btn--secondary btn--sm tactile">
+                  Cancelar
+                </button>
+              </div>
+            </form>
           </div>
 
           <div class="chat-subblock">
@@ -303,21 +388,21 @@
           />
           <span>Feito com muito amor pelo Papai ❤️</span>
         </div>
-        <a href="validacao.html" class="version-link tactile">versao_v1.2</a>
+        <a href="validacao.html" class="version-link tactile">versao_v1.3</a>
       </footer>
     </main>
 
-    <!-- Botão Flutuante Global "versao_v1.2" -->
+    <!-- Botão Flutuante Global "versao_v1.3" -->
     <a
       href="validacao.html"
       class="floating-version-btn tactile"
-      aria-label="Abrir checklist de validação versao_v1.2"
+      aria-label="Abrir checklist de validação versao_v1.3"
     >
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M9 11l3 3L22 4" />
         <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
       </svg>
-      <span>versao_v1.2</span>
+      <span>versao_v1.3</span>
     </a>
 
     <div id="toast-banner" class="toast-banner" role="status" aria-live="polite"></div>

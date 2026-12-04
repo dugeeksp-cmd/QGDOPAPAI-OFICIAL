@@ -1,9 +1,8 @@
 /**
- * QG do Papai — Camada de Serviço e Persistência Desacoplada (Build versao_v1.2)
+ * QG do Papai — Camada de Serviço Local (Build versao_v1.3)
  *
- * Arquitetura Repository Pattern preparada para sincronização em tempo real
- * com o Firebase Firestore (onSnapshot), utilizando localStorage como camada
- * imediata e fallback funcional sem armazenar mídia pesada no banco.
+ * Persistência local imediata no navegador via localStorage para simulação
+ * completa de usuários, chat, figurinhas, salas e galeria.
  */
 
 (function (global) {
@@ -17,14 +16,18 @@
     PRESENCE: 'qgdopapai_v2_presenca',
     INVITES: 'qgdopapai_v2_convites',
     CHAT_ROOMS: 'qgdopapai_v2_salas_chat',
+    CHAT_MESSAGES: 'qgdopapai_v2_mensagens_chat',
+    STICKERS: 'qgdopapai_v2_figurinhas_emojis',
+    MEDIA_LIBRARY: 'qgdopapai_v2_galeria_midias',
     VALIDATION: 'qgdopapai_v2_logs_validacao',
     PREVIEW_CACHE: 'qgdopapai_v2_preview_cache',
     CUSTOM_COLLECTION_PREFIX: 'qgdopapai_v2_col_',
   };
 
-  const BUILD_VERSION = 'versao_v1.2';
+  const BUILD_VERSION = 'versao_v1.3';
   const SESSION_UID_KEY = 'qgdopapai_v2_session_uid';
   const PRESENCE_TTL_MS = 60000;
+  const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
 
   const FIRESTORE_COLLECTIONS = {
     CONFIG: 'qg_config',
@@ -34,6 +37,9 @@
     PRESENCE: 'presenca_online',
     INVITES: 'convites',
     CHAT_ROOMS: 'salas_chat',
+    CHAT_MESSAGES: 'mensagens_chat',
+    STICKERS: 'figurinhas_emojis',
+    MEDIA_LIBRARY: 'galeria_midias',
     VALIDATION_LOGS: 'logs_validacao',
   };
 
@@ -173,11 +179,22 @@
       id: 'sala_familia',
       slug: 'familia',
       isFixed: true,
+      isPrivate: false,
       isActive: false,
+      status: 'active',
       defaultName: 'Família',
       participants: ['papai', 'miguel', 'sophia'],
       participantsLabel: 'Papai, Miguel e Sophia',
       visibleTo: ['papai', 'miguel', 'sophia'],
+      invitedUserIds: [],
+      approvedVisitorIds: [],
+      joinRequests: [],
+      activeMembers: [],
+      emptySince: null,
+      expiredAt: null,
+      createdById: 'papai',
+      createdByName: 'Papai',
+      createdAt: '2026-01-01T10:00:00.000Z',
       nameByProfile: {
         papai: 'Família',
         miguel: 'Família',
@@ -188,11 +205,22 @@
       id: 'sala_miguel',
       slug: 'miguel',
       isFixed: true,
+      isPrivate: false,
       isActive: false,
+      status: 'active',
       defaultName: 'Miguel',
       participants: ['papai', 'miguel'],
       participantsLabel: 'Papai e Miguel',
       visibleTo: ['papai', 'miguel'],
+      invitedUserIds: [],
+      approvedVisitorIds: [],
+      joinRequests: [],
+      activeMembers: [],
+      emptySince: null,
+      expiredAt: null,
+      createdById: 'papai',
+      createdByName: 'Papai',
+      createdAt: '2026-01-01T10:00:00.000Z',
       nameByProfile: {
         papai: 'Miguel',
         miguel: 'Papai',
@@ -202,11 +230,22 @@
       id: 'sala_sophia',
       slug: 'sophia',
       isFixed: true,
+      isPrivate: false,
       isActive: false,
+      status: 'active',
       defaultName: 'Sophia',
       participants: ['papai', 'sophia'],
       participantsLabel: 'Papai e Sophia',
       visibleTo: ['papai', 'sophia'],
+      invitedUserIds: [],
+      approvedVisitorIds: [],
+      joinRequests: [],
+      activeMembers: [],
+      emptySince: null,
+      expiredAt: null,
+      createdById: 'papai',
+      createdByName: 'Papai',
+      createdAt: '2026-01-01T10:00:00.000Z',
       nameByProfile: {
         papai: 'Sophia',
         sophia: 'Papai',
@@ -214,11 +253,31 @@
     },
   ];
 
+  const DEFAULT_STICKERS = [
+    // Camada Neutro (todos os perfis)
+    { id: 'stk_estrela', kind: 'sticker', layer: 'neutro', label: 'Estrela Brawl', symbol: '⭐', bgColor: '#fef3c7', accentColor: '#d97706', anim: 'pulse', imageUrl: '' },
+    { id: 'stk_trofeu', kind: 'sticker', layer: 'neutro', label: 'Troféu QG', symbol: '🏆', bgColor: '#dbeafe', accentColor: '#1d4ed8', anim: 'bounce', imageUrl: '' },
+    { id: 'stk_foguete', kind: 'sticker', layer: 'neutro', label: 'Foguete Clã', symbol: '🚀', bgColor: '#ede9fe', accentColor: '#6d28d9', anim: 'float', imageUrl: '' },
+    { id: 'emo_escudo', kind: 'emoji', layer: 'neutro', label: 'Escudo QG', symbol: '🛡️', bgColor: '', accentColor: '', anim: '', imageUrl: '' },
+    { id: 'emo_trofeu', kind: 'emoji', layer: 'neutro', label: 'Vitória', symbol: '🏆', bgColor: '', accentColor: '', anim: '', imageUrl: '' },
+    { id: 'emo_fogo', kind: 'emoji', layer: 'neutro', label: 'Fogo', symbol: '🔥', bgColor: '', accentColor: '', anim: '', imageUrl: '' },
+    // Camada Menino (masculino)
+    { id: 'stk_raio', kind: 'sticker', layer: 'menino', label: 'Raio Turbo', symbol: '⚡', bgColor: '#fef9c3', accentColor: '#ca8a04', anim: 'wiggle', imageUrl: '' },
+    { id: 'stk_controle', kind: 'sticker', layer: 'menino', label: 'Modo Gamer', symbol: '🎮', bgColor: '#dcfce7', accentColor: '#15803d', anim: 'bounce', imageUrl: '' },
+    { id: 'emo_robo', kind: 'emoji', layer: 'menino', label: 'Robô', symbol: '🤖', bgColor: '', accentColor: '', anim: '', imageUrl: '' },
+    { id: 'emo_leao', kind: 'emoji', layer: 'menino', label: 'Leão', symbol: '🦁', bgColor: '', accentColor: '', anim: '', imageUrl: '' },
+    // Camada Menina (feminino)
+    { id: 'stk_coroa', kind: 'sticker', layer: 'menina', label: 'Coroa Real', symbol: '👑', bgColor: '#fce7f3', accentColor: '#db2777', anim: 'float', imageUrl: '' },
+    { id: 'stk_coracao', kind: 'sticker', layer: 'menina', label: 'Super Amor', symbol: '💖', bgColor: '#ffe4e6', accentColor: '#e11d48', anim: 'pulse', imageUrl: '' },
+    { id: 'emo_borboleta', kind: 'emoji', layer: 'menina', label: 'Borboleta', symbol: '🦋', bgColor: '', accentColor: '', anim: '', imageUrl: '' },
+    { id: 'emo_flor', kind: 'emoji', layer: 'menina', label: 'Florzinha', symbol: '🌸', bgColor: '', accentColor: '', anim: '', imageUrl: '' },
+  ];
+
   const DEFAULT_ALERTS = [
     {
       id: 'alerta_boas_vindas',
       fromUser: 'Sistema QG',
-      message: 'Build versao_v1.2 ativa! Controle direto do Meet, Editar Perfil organizado e 3 salas fixas no Lobby.',
+      message: 'Build versao_v1.3 ativa! Chat completo, figurinhas em 3 camadas, salas públicas/privadas e Galeria.',
       type: 'info',
       read: false,
       createdAt: new Date().toISOString(),
@@ -228,6 +287,7 @@
   // Sanfonas independentes por área funcional:
   // - modulo_1: Módulo 1.0 — Layout, Design & Identidade Visual
   // - modulo_2: Módulo 2.0 — Usuários, Patentes & Permissões (inclui itens 2.0, 2.1, 2.2, 2.3 e 2.4)
+  // - modulo_3: Módulo 3.0 — Chat, Salas, Figurinhas & Galeria
   const DEFAULT_VALIDATION_ITEMS = [
     // --- MÓDULO 1.0 — Layout, Design & Identidade Visual ---
     {
@@ -487,6 +547,53 @@
       status: 'pending',
       note: '',
     },
+
+    // --- MÓDULO 3.0 — Chat, Salas, Figurinhas & Galeria ---
+    {
+      id: 'v3_0_chat_layout_composer',
+      moduleGroup: 'modulo_3',
+      subversion: '3.0',
+      title: '[3.0] Layout padrão da Sala de Chat com texto, áudio, imagem e vídeo (Galeria/Câmera)',
+      description: 'Cabeçalho com nome, participantes e voltar; bolhas legíveis; gravação/simulação de áudio e envio de mídia pela galeria ou câmera.',
+      status: 'pending',
+      note: '',
+    },
+    {
+      id: 'v3_0_stickers_emojis_3_layers',
+      moduleGroup: 'modulo_3',
+      subversion: '3.0',
+      title: '[3.0] Seletor Figurinhas/Emojis + Gerenciador em 3 camadas diretas (Neutro, Menino, Menina)',
+      description: 'Figurinhas animadas enviadas com 1 clique, emojis padrão + personalizados e filtragem automática por sexo no chat e gestão direta no Papai.',
+      status: 'pending',
+      note: '',
+    },
+    {
+      id: 'v3_0_public_private_6h_history',
+      moduleGroup: 'modulo_3',
+      subversion: '3.0',
+      title: '[3.0] Salas Públicas (Aceitar/Recusar), Privadas, Simulação 6h vazia e Histórico do Papai',
+      description: 'Salas nascem públicas com opção privada, criador aceita/recusa entrada em sala pública, simulação de 6h vazia move para o Histórico exclusivo do Papai.',
+      status: 'pending',
+      note: '',
+    },
+    {
+      id: 'v3_0_user_gallery_3_blocks',
+      moduleGroup: 'modulo_3',
+      subversion: '3.0',
+      title: '[3.0] Botão "Galeria" abaixo de "Editar Perfil" organizado em 3 blocos',
+      description: 'Mostra Fotos de Perfil, Mídia por Chat (abas separadas por conversa) e Outros Chats preservados mesmo após expiração de 6 horas.',
+      status: 'pending',
+      note: '',
+    },
+    {
+      id: 'v3_0_admin_gallery_moderation',
+      moduleGroup: 'modulo_3',
+      subversion: '3.0',
+      title: '[3.0] Galeria do Admin com seletor (Miguel, Sophia, alfabético) e Ocultar / Excluir',
+      description: 'Permite abrir a galeria de qualquer integrante no Papai e ocultar mídia só para aquele usuário ou excluir definitivamente.',
+      status: 'pending',
+      note: '',
+    },
   ];
 
   const listeners = new Map();
@@ -536,6 +643,9 @@
     if (collectionName === FIRESTORE_COLLECTIONS.PRESENCE) return STORAGE_KEYS.PRESENCE;
     if (collectionName === FIRESTORE_COLLECTIONS.INVITES) return STORAGE_KEYS.INVITES;
     if (collectionName === FIRESTORE_COLLECTIONS.CHAT_ROOMS) return STORAGE_KEYS.CHAT_ROOMS;
+    if (collectionName === FIRESTORE_COLLECTIONS.CHAT_MESSAGES) return STORAGE_KEYS.CHAT_MESSAGES;
+    if (collectionName === FIRESTORE_COLLECTIONS.STICKERS) return STORAGE_KEYS.STICKERS;
+    if (collectionName === FIRESTORE_COLLECTIONS.MEDIA_LIBRARY) return STORAGE_KEYS.MEDIA_LIBRARY;
     if (collectionName === FIRESTORE_COLLECTIONS.VALIDATION_LOGS) return STORAGE_KEYS.VALIDATION;
     return STORAGE_KEYS.CUSTOM_COLLECTION_PREFIX + collectionName;
   }
@@ -597,6 +707,15 @@
     if (!global.localStorage.getItem(STORAGE_KEYS.CHAT_ROOMS)) {
       safeWrite(STORAGE_KEYS.CHAT_ROOMS, DEFAULT_CHAT_ROOMS);
     }
+    if (!global.localStorage.getItem(STORAGE_KEYS.CHAT_MESSAGES)) {
+      safeWrite(STORAGE_KEYS.CHAT_MESSAGES, []);
+    }
+    if (!global.localStorage.getItem(STORAGE_KEYS.STICKERS)) {
+      safeWrite(STORAGE_KEYS.STICKERS, DEFAULT_STICKERS);
+    }
+    if (!global.localStorage.getItem(STORAGE_KEYS.MEDIA_LIBRARY)) {
+      safeWrite(STORAGE_KEYS.MEDIA_LIBRARY, []);
+    }
     if (!global.localStorage.getItem(STORAGE_KEYS.VALIDATION)) {
       safeWrite(STORAGE_KEYS.VALIDATION, DEFAULT_VALIDATION_ITEMS);
     }
@@ -641,6 +760,12 @@
         notify(FIRESTORE_COLLECTIONS.INVITES, safeRead(STORAGE_KEYS.INVITES, []));
       } else if (event.key === STORAGE_KEYS.CHAT_ROOMS) {
         notify(FIRESTORE_COLLECTIONS.CHAT_ROOMS, safeRead(STORAGE_KEYS.CHAT_ROOMS, DEFAULT_CHAT_ROOMS));
+      } else if (event.key === STORAGE_KEYS.CHAT_MESSAGES) {
+        notify(FIRESTORE_COLLECTIONS.CHAT_MESSAGES, safeRead(STORAGE_KEYS.CHAT_MESSAGES, []));
+      } else if (event.key === STORAGE_KEYS.STICKERS) {
+        notify(FIRESTORE_COLLECTIONS.STICKERS, safeRead(STORAGE_KEYS.STICKERS, DEFAULT_STICKERS));
+      } else if (event.key === STORAGE_KEYS.MEDIA_LIBRARY) {
+        notify(FIRESTORE_COLLECTIONS.MEDIA_LIBRARY, safeRead(STORAGE_KEYS.MEDIA_LIBRARY, []));
       } else if (event.key === STORAGE_KEYS.VALIDATION) {
         notify(FIRESTORE_COLLECTIONS.VALIDATION_LOGS, safeRead(STORAGE_KEYS.VALIDATION, DEFAULT_VALIDATION_ITEMS));
       }
@@ -656,7 +781,7 @@
     getDefaultPermissionsForRank: getDefaultPermissionsForRank,
 
     // =========================================================================
-    // Repositório Genérico (Pronto para troca por Firestore onSnapshot)
+    // Repositório Local Genérico (localStorage)
     // =========================================================================
 
     async getItems(collectionName) {
@@ -670,6 +795,9 @@
       if (collectionName === FIRESTORE_COLLECTIONS.PRESENCE) return prunePresence(safeRead(key, []));
       if (collectionName === FIRESTORE_COLLECTIONS.INVITES) return safeRead(key, []);
       if (collectionName === FIRESTORE_COLLECTIONS.CHAT_ROOMS) return safeRead(key, DEFAULT_CHAT_ROOMS);
+      if (collectionName === FIRESTORE_COLLECTIONS.CHAT_MESSAGES) return safeRead(key, []);
+      if (collectionName === FIRESTORE_COLLECTIONS.STICKERS) return safeRead(key, DEFAULT_STICKERS);
+      if (collectionName === FIRESTORE_COLLECTIONS.MEDIA_LIBRARY) return safeRead(key, []);
       if (collectionName === FIRESTORE_COLLECTIONS.VALIDATION_LOGS) return safeRead(key, DEFAULT_VALIDATION_ITEMS);
       const data = safeRead(key, []);
       return Array.isArray(data) ? data : [data];
@@ -1151,8 +1279,8 @@
       const fileSlug = 'foto_' + Date.now().toString(36) + '.' + ext;
       const simulatedUrl =
         scope === 'padrao'
-          ? '/uploads/padrao/' + fileSlug
-          : '/uploads/usuarios/' + safeUser + '/' + fileSlug;
+          ? './uploads/padrao/' + fileSlug
+          : './uploads/usuarios/' + safeUser + '/' + fileSlug;
 
       const microThumb = await createMicroPreviewThumbnail(file);
       if (microThumb) savePreviewCache(simulatedUrl, microThumb);
@@ -1164,6 +1292,11 @@
       if (!url) return '';
       const cache = safeRead(STORAGE_KEYS.PREVIEW_CACHE, {});
       if (cache && typeof cache[url] === 'string' && cache[url]) return cache[url];
+      if (typeof url === 'string' && url.indexOf('/uploads/') === 0) {
+        const rel = '.' + url;
+        if (cache && typeof cache[rel] === 'string' && cache[rel]) return cache[rel];
+        return rel;
+      }
       return url;
     },
 
@@ -1193,11 +1326,36 @@
     },
 
     // =========================================================================
-    // Salas de Chat (Estrutura e Visibilidade por Perfil)
+    // Salas de Chat, Mensagens, Regra de 6h e Histórico do Papai
     // =========================================================================
 
+    async expireStaleChatRooms() {
+      const rooms = safeRead(STORAGE_KEYS.CHAT_ROOMS, DEFAULT_CHAT_ROOMS);
+      const now = Date.now();
+      let changed = false;
+      const updated = (rooms || []).map(function (room) {
+        if (room.isFixed || room.status === 'expired') return room;
+        const emptySince = room.emptySince ? Number(room.emptySince) : 0;
+        const activeMembers = Array.isArray(room.activeMembers) ? room.activeMembers : [];
+        if (activeMembers.length === 0 && emptySince && now - emptySince >= SIX_HOURS_MS) {
+          changed = true;
+          return Object.assign({}, room, {
+            status: 'expired',
+            isActive: false,
+            expiredAt: new Date(now).toISOString(),
+          });
+        }
+        return room;
+      });
+      if (changed) {
+        safeWrite(STORAGE_KEYS.CHAT_ROOMS, updated);
+        notify(FIRESTORE_COLLECTIONS.CHAT_ROOMS, updated);
+      }
+      return updated;
+    },
+
     async getChatRooms() {
-      const saved = await this.getItems(FIRESTORE_COLLECTIONS.CHAT_ROOMS);
+      const saved = await this.expireStaleChatRooms();
       const byId = new Map((saved || []).map(function (r) { return [r.id, r]; }));
       const fixedMerged = DEFAULT_CHAT_ROOMS.map(function (def) {
         const existing = byId.get(def.id);
@@ -1209,27 +1367,592 @@
       return fixedMerged.concat(extraRooms);
     },
 
+    canUserSeeRoomInLobby(room, user) {
+      if (!room || !user) return false;
+      if (room.status === 'expired') return false;
+      const kind = user.profileKind || '';
+      const isPapai = user.rank === 'General' || kind === 'papai';
+      if (room.isFixed) {
+        if (!Array.isArray(room.visibleTo) || room.visibleTo.length === 0) return true;
+        return Boolean(kind && room.visibleTo.indexOf(kind) !== -1);
+      }
+      if (!room.isPrivate) return true;
+      if (isPapai) return true;
+      if (room.createdById === user.id) return true;
+      const invited = Array.isArray(room.invitedUserIds) ? room.invitedUserIds : [];
+      const participants = Array.isArray(room.participants) ? room.participants : [];
+      return invited.indexOf(user.id) !== -1 || participants.indexOf(user.id) !== -1;
+    },
+
+    canUserAccessRoomDirectly(room, user) {
+      if (!room || !user) return false;
+      const kind = user.profileKind || '';
+      const isPapai = user.rank === 'General' || kind === 'papai';
+      if (room.isFixed) {
+        return this.canUserSeeRoomInLobby(room, user);
+      }
+      if (isPapai) return true;
+      if (room.status === 'expired') return false;
+      if (room.createdById === user.id) return true;
+      const participants = Array.isArray(room.participants) ? room.participants : [];
+      const invited = Array.isArray(room.invitedUserIds) ? room.invitedUserIds : [];
+      const approved = Array.isArray(room.approvedVisitorIds) ? room.approvedVisitorIds : [];
+      return (
+        participants.indexOf(user.id) !== -1 ||
+        invited.indexOf(user.id) !== -1 ||
+        approved.indexOf(user.id) !== -1
+      );
+    },
+
     filterChatRoomsForUser(rooms, user) {
+      const self = this;
       const kind = user && user.profileKind ? user.profileKind : '';
       const all = Array.isArray(rooms) && rooms.length ? rooms : DEFAULT_CHAT_ROOMS;
-      const visible = all
-        .filter(function (room) {
-          if (!Array.isArray(room.visibleTo) || room.visibleTo.length === 0) return true;
-          return Boolean(kind && room.visibleTo.indexOf(kind) !== -1);
-        })
-        .map(function (room) {
-          const displayTitle =
-            (room.nameByProfile && kind && room.nameByProfile[kind]) || room.defaultName || 'Sala';
-          return Object.assign({}, room, { displayTitle: displayTitle });
-        });
+
+      const withTitle = all.map(function (room) {
+        const displayTitle =
+          (room.nameByProfile && kind && room.nameByProfile[kind]) || room.defaultName || 'Sala';
+        return Object.assign({}, room, { displayTitle: displayTitle });
+      });
+
+      const fixedRooms = withTitle.filter(function (room) {
+        return Boolean(room.isFixed) && self.canUserSeeRoomInLobby(room, user);
+      });
+
+      const activeRooms = withTitle.filter(function (room) {
+        if (room.status === 'expired') return false;
+        if (room.isFixed) return Boolean(room.isActive) && self.canUserSeeRoomInLobby(room, user);
+        return self.canUserSeeRoomInLobby(room, user);
+      });
+
+      const expiredRooms = withTitle.filter(function (room) {
+        return !room.isFixed && room.status === 'expired';
+      });
+
       return {
-        fixedRooms: visible.filter(function (r) { return Boolean(r.isFixed); }),
-        activeRooms: visible.filter(function (r) { return Boolean(r.isActive); }),
+        fixedRooms: fixedRooms,
+        activeRooms: activeRooms,
+        expiredRooms: expiredRooms,
       };
+    },
+
+    async createChatRoom(input) {
+      const creator = input.createdByUser;
+      if (!creator) throw new Error('Usuário não identificado.');
+      const name = String(input.name || '').trim();
+      if (!name) throw new Error('Informe o nome da sala.');
+
+      const isPrivate = Boolean(input.isPrivate);
+      const invitedIds = Array.isArray(input.invitedUserIds) ? input.invitedUserIds.slice() : [];
+      if (invitedIds.indexOf(creator.id) === -1) invitedIds.push(creator.id);
+
+      const allUsers = await this.getUsers();
+      const participantNames = [];
+      invitedIds.forEach(function (uid) {
+        const found = allUsers.find(function (u) { return u.id === uid; });
+        if (found && participantNames.indexOf(found.displayName) === -1) {
+          participantNames.push(found.displayName);
+        }
+      });
+
+      const newRoom = {
+        id: generateId('sala'),
+        slug: slugifyUsername(name) || generateId('sl'),
+        isFixed: false,
+        isPrivate: isPrivate,
+        isActive: true,
+        status: 'active',
+        defaultName: name,
+        participants: invitedIds,
+        participantsLabel: isPrivate
+          ? 'Privada · ' + (participantNames.join(', ') || creator.displayName)
+          : 'Pública · Criada por ' + creator.displayName,
+        visibleTo: [],
+        invitedUserIds: isPrivate ? invitedIds : [],
+        approvedVisitorIds: [creator.id],
+        joinRequests: [],
+        activeMembers: [],
+        emptySince: Date.now(),
+        expiredAt: null,
+        createdById: creator.id,
+        createdByName: creator.displayName || creator.username,
+        createdAt: new Date().toISOString(),
+      };
+
+      const rooms = await this.getChatRooms();
+      rooms.push(newRoom);
+      safeWrite(STORAGE_KEYS.CHAT_ROOMS, rooms);
+      notify(FIRESTORE_COLLECTIONS.CHAT_ROOMS, rooms);
+      return clone(newRoom);
+    },
+
+    async updateChatRoom(roomId, partial) {
+      const rooms = await this.getChatRooms();
+      const idx = rooms.findIndex(function (r) { return r.id === roomId; });
+      if (idx === -1) throw new Error('Sala não encontrada.');
+      rooms[idx] = Object.assign({}, rooms[idx], partial, {
+        id: rooms[idx].id,
+        updatedAt: new Date().toISOString(),
+      });
+      safeWrite(STORAGE_KEYS.CHAT_ROOMS, rooms);
+      notify(FIRESTORE_COLLECTIONS.CHAT_ROOMS, rooms);
+      return clone(rooms[idx]);
+    },
+
+    async deleteChatRoom(roomId) {
+      const rooms = await this.getChatRooms();
+      const target = rooms.find(function (r) { return r.id === roomId; });
+      if (target && target.isFixed) {
+        throw new Error('As 3 salas fixas padrão não podem ser excluídas.');
+      }
+      const next = rooms.filter(function (r) { return r.id !== roomId; });
+      safeWrite(STORAGE_KEYS.CHAT_ROOMS, next);
+      notify(FIRESTORE_COLLECTIONS.CHAT_ROOMS, next);
+      return true;
+    },
+
+    async requestJoinPublicRoom(roomId, user) {
+      if (!user) return null;
+      const rooms = await this.getChatRooms();
+      const idx = rooms.findIndex(function (r) { return r.id === roomId; });
+      if (idx === -1) return null;
+      const room = rooms[idx];
+      if (this.canUserAccessRoomDirectly(room, user)) return clone(room);
+
+      const reqs = Array.isArray(room.joinRequests) ? room.joinRequests.slice() : [];
+      const existing = reqs.find(function (rq) { return rq.userId === user.id; });
+      if (!existing) {
+        reqs.push({
+          userId: user.id,
+          displayName: user.displayName || user.username,
+          rank: user.rank || 'Recruta',
+          status: 'pending',
+          requestedAt: new Date().toISOString(),
+        });
+      } else if (existing.status === 'rejected') {
+        return clone(room);
+      }
+      rooms[idx] = Object.assign({}, room, { joinRequests: reqs });
+      safeWrite(STORAGE_KEYS.CHAT_ROOMS, rooms);
+      notify(FIRESTORE_COLLECTIONS.CHAT_ROOMS, rooms);
+      return clone(rooms[idx]);
+    },
+
+    async respondJoinRequest(roomId, requesterId, accept) {
+      const rooms = await this.getChatRooms();
+      const idx = rooms.findIndex(function (r) { return r.id === roomId; });
+      if (idx === -1) return null;
+      const room = rooms[idx];
+      const reqs = (Array.isArray(room.joinRequests) ? room.joinRequests : []).map(function (rq) {
+        if (rq.userId !== requesterId) return rq;
+        return Object.assign({}, rq, { status: accept ? 'approved' : 'rejected' });
+      });
+      const approved = Array.isArray(room.approvedVisitorIds) ? room.approvedVisitorIds.slice() : [];
+      const participants = Array.isArray(room.participants) ? room.participants.slice() : [];
+      if (accept) {
+        if (approved.indexOf(requesterId) === -1) approved.push(requesterId);
+        if (participants.indexOf(requesterId) === -1) participants.push(requesterId);
+      }
+      rooms[idx] = Object.assign({}, room, {
+        joinRequests: reqs,
+        approvedVisitorIds: approved,
+        participants: participants,
+      });
+      safeWrite(STORAGE_KEYS.CHAT_ROOMS, rooms);
+      notify(FIRESTORE_COLLECTIONS.CHAT_ROOMS, rooms);
+      return clone(rooms[idx]);
+    },
+
+    async enterChatRoom(roomId, user) {
+      if (!user) return null;
+      const rooms = await this.getChatRooms();
+      const idx = rooms.findIndex(function (r) { return r.id === roomId; });
+      if (idx === -1) return null;
+      const room = rooms[idx];
+      const activeMembers = Array.isArray(room.activeMembers) ? room.activeMembers.slice() : [];
+      if (activeMembers.indexOf(user.id) === -1) activeMembers.push(user.id);
+      rooms[idx] = Object.assign({}, room, {
+        activeMembers: activeMembers,
+        emptySince: null,
+      });
+      safeWrite(STORAGE_KEYS.CHAT_ROOMS, rooms);
+      notify(FIRESTORE_COLLECTIONS.CHAT_ROOMS, rooms);
+      return clone(rooms[idx]);
+    },
+
+    async leaveChatRoom(roomId, userId) {
+      if (!userId) return null;
+      const rooms = await this.getChatRooms();
+      const idx = rooms.findIndex(function (r) { return r.id === roomId; });
+      if (idx === -1) return null;
+      const room = rooms[idx];
+      const activeMembers = (Array.isArray(room.activeMembers) ? room.activeMembers : []).filter(function (id) {
+        return id !== userId;
+      });
+      rooms[idx] = Object.assign({}, room, {
+        activeMembers: activeMembers,
+        emptySince: activeMembers.length === 0 ? room.emptySince || Date.now() : null,
+      });
+      safeWrite(STORAGE_KEYS.CHAT_ROOMS, rooms);
+      notify(FIRESTORE_COLLECTIONS.CHAT_ROOMS, rooms);
+      return clone(rooms[idx]);
+    },
+
+    async simulateRoomEmpty6Hours(roomId) {
+      const rooms = await this.getChatRooms();
+      const idx = rooms.findIndex(function (r) { return r.id === roomId; });
+      if (idx === -1) throw new Error('Sala não encontrada.');
+      if (rooms[idx].isFixed) throw new Error('Salas fixas não expiram.');
+      rooms[idx] = Object.assign({}, rooms[idx], {
+        activeMembers: [],
+        emptySince: Date.now() - (SIX_HOURS_MS + 2000),
+      });
+      safeWrite(STORAGE_KEYS.CHAT_ROOMS, rooms);
+      return this.expireStaleChatRooms();
     },
 
     subscribeToChatRooms(callback) {
       return this.subscribe(FIRESTORE_COLLECTIONS.CHAT_ROOMS, callback);
+    },
+
+    async getChatMessages(roomId) {
+      const all = await this.getItems(FIRESTORE_COLLECTIONS.CHAT_MESSAGES);
+      if (!roomId) return all;
+      return (all || []).filter(function (m) { return m.roomId === roomId; });
+    },
+
+    async sendChatMessage(roomId, msgInput) {
+      const rooms = await this.getChatRooms();
+      const room = rooms.find(function (r) { return r.id === roomId; });
+      const msgId = generateId('msg');
+      const nowIso = new Date().toISOString();
+      const payload = {
+        id: msgId,
+        roomId: roomId,
+        roomTitle: room ? room.defaultName : 'Chat',
+        isFixedRoom: Boolean(room && room.isFixed),
+        senderId: msgInput.senderId,
+        senderName: msgInput.senderName || 'Integrante',
+        senderSex: msgInput.senderSex || 'Masculino',
+        senderAvatarUrl: msgInput.senderAvatarUrl || '',
+        type: msgInput.type || 'text',
+        text: msgInput.text || '',
+        sticker: msgInput.sticker || null,
+        mediaUrl: msgInput.mediaUrl || '',
+        mediaMime: msgInput.mediaMime || '',
+        mediaLabel: msgInput.mediaLabel || '',
+        audioUrl: msgInput.audioUrl || '',
+        audioDurationSec: msgInput.audioDurationSec || 0,
+        isSimulatedAudio: Boolean(msgInput.isSimulatedAudio),
+        isLocalVideoFallback: Boolean(msgInput.isLocalVideoFallback),
+        hiddenForUserIds: [],
+        createdAt: nowIso,
+      };
+
+      const messages = safeRead(STORAGE_KEYS.CHAT_MESSAGES, []);
+      messages.push(payload);
+      safeWrite(STORAGE_KEYS.CHAT_MESSAGES, messages);
+      notify(FIRESTORE_COLLECTIONS.CHAT_MESSAGES, messages);
+
+      if (room && !room.isActive) {
+        await this.updateChatRoom(room.id, { isActive: true });
+      }
+
+      if (payload.type === 'image' || payload.type === 'video') {
+        const participantIds = room && Array.isArray(room.participants) ? room.participants.slice() : [];
+        if (payload.senderId && participantIds.indexOf(payload.senderId) === -1) {
+          participantIds.push(payload.senderId);
+        }
+        await this.addMediaRecord({
+          id: 'med_' + msgId,
+          messageId: msgId,
+          roomId: roomId,
+          roomTitle: room ? room.defaultName : 'Chat',
+          isFixedRoom: Boolean(room && room.isFixed),
+          senderId: payload.senderId,
+          senderName: payload.senderName,
+          participantIds: participantIds,
+          type: payload.type,
+          url: payload.mediaUrl,
+          label: payload.mediaLabel || (payload.type === 'video' ? 'Vídeo no chat' : 'Foto no chat'),
+          isLocalVideoFallback: payload.isLocalVideoFallback,
+          hiddenForUserIds: [],
+          createdAt: nowIso,
+        });
+      }
+
+      return clone(payload);
+    },
+
+    subscribeToChatMessages(callback) {
+      return this.subscribe(FIRESTORE_COLLECTIONS.CHAT_MESSAGES, callback);
+    },
+
+    // =========================================================================
+    // Figurinhas e Emojis (3 Camadas Diretas: Neutro, Menino, Menina)
+    // =========================================================================
+
+    async getStickersAndEmojis() {
+      return this.getItems(FIRESTORE_COLLECTIONS.STICKERS);
+    },
+
+    async addStickerOrEmoji(item) {
+      return this.addItem(FIRESTORE_COLLECTIONS.STICKERS, {
+        kind: item.kind === 'emoji' ? 'emoji' : 'sticker',
+        layer: item.layer === 'menino' || item.layer === 'menina' ? item.layer : 'neutro',
+        label: String(item.label || '').trim() || 'Item QG',
+        symbol: String(item.symbol || '').trim() || '⭐',
+        bgColor: item.bgColor || '#eff6ff',
+        accentColor: item.accentColor || '#1d4ed8',
+        anim: item.anim || 'pulse',
+        imageUrl: item.imageUrl || '',
+      });
+    },
+
+    async deleteStickerOrEmoji(id) {
+      return this.deleteItem(FIRESTORE_COLLECTIONS.STICKERS, id);
+    },
+
+    subscribeToStickers(callback) {
+      return this.subscribe(FIRESTORE_COLLECTIONS.STICKERS, callback);
+    },
+
+    // =========================================================================
+    // Galeria do Usuário (3 Blocos) & Moderação da Galeria no Admin do Papai
+    // =========================================================================
+
+    async getMediaLibrary() {
+      return this.getItems(FIRESTORE_COLLECTIONS.MEDIA_LIBRARY);
+    },
+
+    async addMediaRecord(record) {
+      const list = safeRead(STORAGE_KEYS.MEDIA_LIBRARY, []);
+      list.push(record);
+      safeWrite(STORAGE_KEYS.MEDIA_LIBRARY, list);
+      notify(FIRESTORE_COLLECTIONS.MEDIA_LIBRARY, list);
+      return clone(record);
+    },
+
+    subscribeToMediaLibrary(callback) {
+      return this.subscribe(FIRESTORE_COLLECTIONS.MEDIA_LIBRARY, callback);
+    },
+
+    async getUserGalleryData(user) {
+      if (!user) return { profilePhotos: [], fixedChatsMedia: {}, otherChatsMedia: [] };
+      const allMedia = await this.getMediaLibrary();
+      const rooms = await this.getChatRooms();
+      const uid = user.id;
+      const kind = user.profileKind || '';
+      const isPapai = user.rank === 'General' || kind === 'papai';
+
+      const profilePhotos = (Array.isArray(user.personalPhotos) ? user.personalPhotos : [])
+        .filter(function (photo) {
+          const hiddenList = Array.isArray(photo.hiddenForUserIds) ? photo.hiddenForUserIds : [];
+          return hiddenList.indexOf(uid) === -1;
+        })
+        .map(function (photo) {
+          return {
+            id: photo.id,
+            source: 'profile',
+            ownerUserId: uid,
+            type: 'image',
+            url: photo.url,
+            label: 'Foto de Perfil',
+            createdAt: photo.createdAt || '',
+          };
+        });
+
+      const fixedChatsMedia = {};
+      if (isPapai || kind === 'miguel') fixedChatsMedia.sala_familia = [];
+      if (isPapai || kind === 'sophia') fixedChatsMedia.sala_familia = [];
+      if (isPapai || kind === 'miguel') fixedChatsMedia.sala_miguel = [];
+      if (isPapai || kind === 'sophia') fixedChatsMedia.sala_sophia = [];
+
+      const otherChatsMedia = [];
+
+      (allMedia || []).forEach(function (item) {
+        const hiddenList = Array.isArray(item.hiddenForUserIds) ? item.hiddenForUserIds : [];
+        if (hiddenList.indexOf(uid) !== -1) return;
+
+        const room = rooms.find(function (r) { return r.id === item.roomId; });
+        const participants = Array.isArray(item.participantIds) ? item.participantIds : [];
+        const roomParticipants = room && Array.isArray(room.participants) ? room.participants : [];
+
+        if (item.roomId === 'sala_familia' || item.roomId === 'sala_miguel' || item.roomId === 'sala_sophia') {
+          const allowedFixed =
+            isPapai ||
+            (item.roomId === 'sala_familia' && (kind === 'miguel' || kind === 'sophia')) ||
+            (item.roomId === 'sala_miguel' && kind === 'miguel') ||
+            (item.roomId === 'sala_sophia' && kind === 'sophia');
+          if (allowedFixed && fixedChatsMedia[item.roomId]) {
+            fixedChatsMedia[item.roomId].push(Object.assign({}, item, { source: 'media_library' }));
+          }
+          return;
+        }
+
+        const isParticipant =
+          isPapai ||
+          item.senderId === uid ||
+          participants.indexOf(uid) !== -1 ||
+          roomParticipants.indexOf(uid) !== -1;
+        if (isParticipant) {
+          otherChatsMedia.push(Object.assign({}, item, { source: 'media_library' }));
+        }
+      });
+
+      return {
+        profilePhotos: profilePhotos.slice().reverse(),
+        fixedChatsMedia: fixedChatsMedia,
+        otherChatsMedia: otherChatsMedia.slice().reverse(),
+      };
+    },
+
+    async getAdminUserGalleryItems(targetUserId) {
+      if (!targetUserId) return [];
+      const users = await this.getUsers();
+      const targetUser = users.find(function (u) { return u.id === targetUserId; });
+      const allMedia = await this.getMediaLibrary();
+      const rooms = await this.getChatRooms();
+      const items = [];
+
+      if (targetUser && Array.isArray(targetUser.personalPhotos)) {
+        targetUser.personalPhotos.forEach(function (photo) {
+          const hiddenList = Array.isArray(photo.hiddenForUserIds) ? photo.hiddenForUserIds : [];
+          items.push({
+            id: photo.id,
+            source: 'profile',
+            ownerUserId: targetUser.id,
+            type: 'image',
+            url: photo.url,
+            label: 'Foto de Perfil',
+            roomTitle: 'Perfil de ' + targetUser.displayName,
+            isHiddenForTarget: hiddenList.indexOf(targetUserId) !== -1,
+            createdAt: photo.createdAt || '',
+          });
+        });
+      }
+
+      (allMedia || []).forEach(function (item) {
+        const room = rooms.find(function (r) { return r.id === item.roomId; });
+        const participants = Array.isArray(item.participantIds) ? item.participantIds : [];
+        const roomParticipants = room && Array.isArray(room.participants) ? room.participants : [];
+        const belongs =
+          item.senderId === targetUserId ||
+          participants.indexOf(targetUserId) !== -1 ||
+          roomParticipants.indexOf(targetUserId) !== -1;
+        if (!belongs) return;
+        const hiddenList = Array.isArray(item.hiddenForUserIds) ? item.hiddenForUserIds : [];
+        items.push(
+          Object.assign({}, item, {
+            source: 'media_library',
+            isHiddenForTarget: hiddenList.indexOf(targetUserId) !== -1,
+          })
+        );
+      });
+
+      return items.reverse();
+    },
+
+    async toggleHideMediaForUser(item, targetUserId) {
+      if (!item || !targetUserId) return false;
+      if (item.source === 'profile') {
+        const user = await this.getUserById(item.ownerUserId || targetUserId);
+        if (!user) return false;
+        const nextPhotos = (user.personalPhotos || []).map(function (p) {
+          if (p.id !== item.id) return p;
+          const hidden = Array.isArray(p.hiddenForUserIds) ? p.hiddenForUserIds.slice() : [];
+          const pos = hidden.indexOf(targetUserId);
+          if (pos === -1) hidden.push(targetUserId);
+          else hidden.splice(pos, 1);
+          return Object.assign({}, p, { hiddenForUserIds: hidden });
+        });
+        await this.updateUser(user.id, { personalPhotos: nextPhotos });
+        return true;
+      }
+
+      const list = safeRead(STORAGE_KEYS.MEDIA_LIBRARY, []);
+      const next = list.map(function (entry) {
+        if (entry.id !== item.id) return entry;
+        const hidden = Array.isArray(entry.hiddenForUserIds) ? entry.hiddenForUserIds.slice() : [];
+        const pos = hidden.indexOf(targetUserId);
+        if (pos === -1) hidden.push(targetUserId);
+        else hidden.splice(pos, 1);
+        return Object.assign({}, entry, { hiddenForUserIds: hidden });
+      });
+      safeWrite(STORAGE_KEYS.MEDIA_LIBRARY, next);
+      notify(FIRESTORE_COLLECTIONS.MEDIA_LIBRARY, next);
+
+      if (item.messageId) {
+        const msgs = safeRead(STORAGE_KEYS.CHAT_MESSAGES, []);
+        const nextMsgs = msgs.map(function (m) {
+          if (m.id !== item.messageId) return m;
+          const hidden = Array.isArray(m.hiddenForUserIds) ? m.hiddenForUserIds.slice() : [];
+          const pos = hidden.indexOf(targetUserId);
+          if (pos === -1) hidden.push(targetUserId);
+          else hidden.splice(pos, 1);
+          return Object.assign({}, m, { hiddenForUserIds: hidden });
+        });
+        safeWrite(STORAGE_KEYS.CHAT_MESSAGES, nextMsgs);
+        notify(FIRESTORE_COLLECTIONS.CHAT_MESSAGES, nextMsgs);
+      }
+      return true;
+    },
+
+    async deleteMediaEverywhere(item) {
+      if (!item) return false;
+      if (item.source === 'profile') {
+        const user = await this.getUserById(item.ownerUserId);
+        if (!user) return false;
+        const nextPhotos = (user.personalPhotos || []).filter(function (p) { return p.id !== item.id; });
+        const nextAvatar = user.avatarUrl === item.url ? '' : user.avatarUrl;
+        await this.updateUser(user.id, { personalPhotos: nextPhotos, avatarUrl: nextAvatar });
+        return true;
+      }
+
+      const list = safeRead(STORAGE_KEYS.MEDIA_LIBRARY, []);
+      const next = list.filter(function (entry) { return entry.id !== item.id; });
+      safeWrite(STORAGE_KEYS.MEDIA_LIBRARY, next);
+      notify(FIRESTORE_COLLECTIONS.MEDIA_LIBRARY, next);
+
+      if (item.messageId) {
+        const msgs = safeRead(STORAGE_KEYS.CHAT_MESSAGES, []);
+        const nextMsgs = msgs.filter(function (m) { return m.id !== item.messageId; });
+        safeWrite(STORAGE_KEYS.CHAT_MESSAGES, nextMsgs);
+        notify(FIRESTORE_COLLECTIONS.CHAT_MESSAGES, nextMsgs);
+      }
+      return true;
+    },
+
+    async saveChatMediaPreview(file) {
+      if (!file) throw new Error('Selecione uma mídia.');
+      const isVideo = file.type.indexOf('video/') === 0;
+      const isImage = file.type.indexOf('image/') === 0;
+      if (!isImage && !isVideo) {
+        throw new Error('Selecione uma imagem ou vídeo válido.');
+      }
+
+      if (isImage) {
+        const dataUrl = await compressChatImage(file);
+        return { type: 'image', url: dataUrl, isLocalVideoFallback: false, label: file.name || 'Foto' };
+      }
+
+      if (file.size <= 420 * 1024) {
+        const videoDataUrl = await readBlobAsDataUrl(file);
+        return { type: 'video', url: videoDataUrl, isLocalVideoFallback: false, label: file.name || 'Vídeo' };
+      }
+
+      const objectUrl = URL.createObjectURL(file);
+      return {
+        type: 'video',
+        url: objectUrl,
+        isLocalVideoFallback: true,
+        label: file.name || 'Vídeo local',
+      };
+    },
+
+    async compressStickerImage(file) {
+      if (!file) throw new Error('Selecione uma imagem de figurinha.');
+      return compressChatImage(file, 220, 0.82);
     },
 
     // =========================================================================
@@ -1308,6 +2031,50 @@
         img.src = String(reader.result || '');
       };
       reader.onerror = function () { resolve(''); };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function compressChatImage(file, maxDimArg, qualityArg) {
+    const maxDim = maxDimArg || 720;
+    const quality = qualityArg || 0.78;
+    return new Promise(function (resolve, reject) {
+      const reader = new FileReader();
+      reader.onload = function () {
+        const img = new Image();
+        img.onload = function () {
+          try {
+            const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+            const w = Math.max(1, Math.round(img.width * scale));
+            const h = Math.max(1, Math.round(img.height * scale));
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) {
+              resolve(String(reader.result || ''));
+              return;
+            }
+            ctx.drawImage(img, 0, 0, w, h);
+            const mime = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+            resolve(canvas.toDataURL(mime, quality));
+          } catch (err) {
+            resolve(String(reader.result || ''));
+          }
+        };
+        img.onerror = function () { reject(new Error('Não foi possível ler a imagem selecionada.')); };
+        img.src = String(reader.result || '');
+      };
+      reader.onerror = function () { reject(new Error('Falha ao carregar o arquivo de imagem.')); };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function readBlobAsDataUrl(file) {
+    return new Promise(function (resolve, reject) {
+      const reader = new FileReader();
+      reader.onload = function () { resolve(String(reader.result || '')); };
+      reader.onerror = function () { reject(new Error('Falha ao ler arquivo de mídia.')); };
       reader.readAsDataURL(file);
     });
   }

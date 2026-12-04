@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sala de Chat — QG do Papai</title>
+    <meta
+      name="description"
+      content="Salas de Chat do QG do Papai com mensagens, figurinhas animadas, emojis, áudio, foto e vídeo."
+    />
+    <link rel="icon" type="image/png" href="logo-vertical.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Outfit:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="style.css" />
+    <script src="firebase-service.js" defer></script>
+    <script src="app.js" defer></script>
+  </head>
+  <body data-page="chat">
+    <main class="page-shell chat-page-shell">
+      <!-- Cabeçalho da Sala de Chat -->
+      <header class="inner-topbar chat-topbar">
+        <a href="lobby.html" id="chat-back-btn" class="back-btn tactile">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m15 18-6-6 6-6" />
+          </svg>
+          Lobby
+        </a>
+        <div class="chat-topbar__center">
+          <h1 class="inner-topbar__title" id="chat-room-title">Sala de Chat</h1>
+          <p class="chat-topbar__participants" id="chat-room-participants">Carregando participantes...</p>
+        </div>
+        <img
+          src="logo-vertical.png"
+          alt="QG do Papai"
+          class="inner-topbar__logo"
+        />
+      </header>
+
+      <!-- Aviso sem sessão -->
+      <section id="chat-no-session" class="panel-card" hidden>
+        <h2 class="panel-card__title">Entre no QG para abrir o Chat</h2>
+        <p class="panel-card__subtitle" style="margin-bottom: 14px;">
+          Faça login na tela inicial como Membro Cadastrado para conversar com a família.
+        </p>
+        <a href="index.html" class="btn btn--primary btn--full tactile">Ir para o Início</a>
+      </section>
+
+      <div id="chat-workspace" hidden>
+        <!-- Faixa rápida de troca de salas & meta da sala -->
+        <section class="chat-room-bar" aria-label="Salas disponíveis e controles">
+          <div id="chat-room-switcher" class="chat-room-switcher"></div>
+          <div class="chat-room-bar__meta">
+            <span id="chat-room-privacy-badge" class="chat-privacy-badge">Fixa</span>
+            <button
+              type="button"
+              id="btn-chat-simulate-6h"
+              class="btn btn--secondary btn--sm tactile"
+              hidden
+              title="Simula que esta sala ficou vazia por 6 horas para testar o Histórico do Papai"
+            >
+              ⏱️ Simular 6h vazia
+            </button>
+          </div>
+        </section>
+
+        <!-- Barra de Solicitações para o Criador (Salas Públicas) -->
+        <section id="chat-creator-requests-bar" class="chat-requests-bar" hidden aria-live="polite">
+          <div class="chat-requests-bar__title">🔔 Pedidos para entrar nesta sala pública</div>
+          <div id="chat-creator-requests-list" class="chat-requests-list"></div>
+        </section>
+
+        <!-- Portão de Entrada (Sala Pública aguardando aprovação / Sala Privada restrita / Sala Expirada) -->
+        <section id="chat-access-gate" class="panel-card chat-access-gate" hidden>
+          <h2 id="chat-gate-title" class="panel-card__title">Solicitar entrada na sala</h2>
+          <p id="chat-gate-desc" class="panel-card__subtitle" style="margin-bottom: 16px;"></p>
+          <div id="chat-gate-actions" class="chat-gate-actions">
+            <button type="button" id="btn-chat-request-join" class="btn btn--primary btn--full tactile">
+              🙋 Pedir permissão para entrar
+            </button>
+            <a href="lobby.html" class="btn btn--secondary btn--full tactile">
+              Voltar para o Lobby
+            </a>
+          </div>
+        </section>
+
+        <!-- Área Principal de Mensagens + Barra Inferior Estilo WhatsApp Mobile -->
+        <section id="chat-conversation-box" class="chat-stage-card" aria-label="Conversa da sala">
+          <div id="chat-messages-area" class="chat-messages-area" aria-live="polite">
+            <p class="chat-empty-state">Nenhuma mensagem ainda. Diga um oi para a família! 👋</p>
+          </div>
+
+          <!-- Painel Expansível: Figurinhas (Tab 1) e Emojis (Tab 2) -->
+          <div id="chat-picker-drawer" class="chat-picker-drawer" hidden aria-label="Seletor de figurinhas e emojis">
+            <div class="chat-picker-tabs">
+              <button type="button" class="chat-picker-tab is-active tactile" data-picker-tab="stickers">
+                ✨ Figurinhas
+              </button>
+              <button type="button" class="chat-picker-tab tactile" data-picker-tab="emojis">
+                😊 Emojis
+              </button>
+              <button type="button" id="btn-chat-close-picker" class="chat-picker-close tactile" aria-label="Fechar seletor">
+                ✕
+              </button>
+            </div>
+
+            <div id="chat-stickers-panel" class="chat-picker-body">
+              <p class="chat-picker-hint">Toque em uma figurinha animada para enviar na hora:</p>
+              <div id="chat-stickers-grid" class="chat-stickers-grid"></div>
+            </div>
+
+            <div id="chat-emojis-panel" class="chat-picker-body" hidden>
+              <div id="chat-custom-emojis-wrap" hidden>
+                <p class="chat-picker-hint">Emojis especiais do seu perfil:</p>
+                <div id="chat-custom-emojis-grid" class="chat-emojis-grid"></div>
+              </div>
+              <p class="chat-picker-hint" style="margin-top: 8px;">Emojis rápidos:</p>
+              <div id="chat-native-emojis-grid" class="chat-emojis-grid"></div>
+            </div>
+          </div>
+
+          <!-- Painel Expansível: Imagem e Vídeo (2 Opções Claras) -->
+          <div id="chat-media-sheet" class="chat-media-sheet" hidden aria-label="Enviar imagem ou vídeo">
+            <div class="chat-media-sheet__head">
+              <strong>Enviar Imagem ou Vídeo</strong>
+              <button type="button" id="btn-chat-close-media" class="chat-picker-close tactile" aria-label="Fechar opções de mídia">
+                ✕
+              </button>
+            </div>
+            <div class="chat-media-sheet__grid">
+              <label class="chat-media-option tactile">
+                <input type="file" id="chat-gallery-file" accept="image/*,video/*" />
+                <span class="chat-media-option__icon" aria-hidden="true">🖼️</span>
+                <span class="chat-media-option__title">Galeria do celular</span>
+                <span class="chat-media-option__sub">Escolher foto ou vídeo salvo</span>
+              </label>
+
+              <label class="chat-media-option tactile">
+                <input type="file" id="chat-camera-file" accept="image/*,video/*" capture="environment" />
+                <span class="chat-media-option__icon" aria-hidden="true">📷</span>
+                <span class="chat-media-option__title">Câmera em tempo real</span>
+                <span class="chat-media-option__sub">Tirar foto ou gravar na hora</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Barra de Gravação / Simulação de Áudio -->
+          <div id="chat-recording-bar" class="chat-recording-bar" hidden>
+            <div class="chat-recording-bar__info">
+              <span class="chat-rec-dot" aria-hidden="true"></span>
+              <span id="chat-recording-status">Gravando áudio...</span>
+              <strong id="chat-recording-timer" class="chat-recording-timer">00:00</strong>
+            </div>
+            <div class="chat-recording-bar__actions">
+              <button type="button" id="btn-chat-cancel-audio" class="btn btn--secondary btn--sm tactile">
+                Cancelar
+              </button>
+              <button type="button" id="btn-chat-send-audio" class="btn btn--success btn--sm tactile">
+                Enviar áudio
+              </button>
+            </div>
+          </div>
+
+          <!-- Barra Inferior de Digitação (Estilo WhatsApp Mobile) -->
+          <form id="chat-composer-form" class="chat-composer-bar">
+            <button
+              type="button"
+              id="btn-chat-toggle-picker"
+              class="chat-tool-btn tactile"
+              aria-label="Figurinhas e Emojis"
+              title="Figurinhas e Emojis"
+            >
+              😊
+            </button>
+
+            <input
+              id="chat-text-input"
+              type="text"
+              class="chat-text-input"
+              placeholder="Escreva uma mensagem..."
+              autocomplete="off"
+            />
+
+            <button
+              type="button"
+              id="btn-chat-toggle-media"
+              class="chat-tool-btn tactile"
+              aria-label="Enviar foto ou vídeo"
+              title="Foto ou Vídeo"
+            >
+              📷
+            </button>
+
+            <button
+              type="button"
+              id="btn-chat-record-audio"
+              class="chat-tool-btn tactile"
+              aria-label="Gravar áudio"
+              title="Gravar Áudio"
+            >
+              🎤
+            </button>
+
+            <button
+              type="submit"
+              id="btn-chat-send"
+              class="chat-send-btn tactile"
+              aria-label="Enviar mensagem"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m22 2-7 20-4-9-9-4Z" />
+                <path d="M22 2 11 13" />
+              </svg>
+            </button>
+          </form>
+        </section>
+      </div>
+
+      <!-- Rodapé Compacto -->
+      <footer class="compact-footer">
+        <div class="compact-footer__left">
+          <img
+            src="logo-vertical.png"
+            alt="Logo QG do Papai"
+            class="footer-logo-compact"
+          />
+          <span>Feito com muito amor pelo Papai ❤️</span>
+        </div>
+        <a href="validacao.html" class="version-link tactile">versao_v1.3</a>
+      </footer>
+    </main>
+
+    <!-- Botão Flutuante Global "versao_v1.3" -->
+    <a
+      href="validacao.html"
+      class="floating-version-btn tactile"
+      aria-label="Abrir checklist de validação versao_v1.3"
+    >
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M9 11l3 3L22 4" />
+        <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+      </svg>
+      <span>versao_v1.3</span>
+    </a>
+
+    <div id="toast-banner" class="toast-banner" role="status" aria-live="polite"></div>
+  </body>
+</html>
