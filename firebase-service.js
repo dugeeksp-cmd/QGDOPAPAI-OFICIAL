@@ -277,7 +277,7 @@
     {
       id: 'alerta_boas_vindas',
       fromUser: 'Sistema QG',
-      message: 'Build versao_v1.4 ativa! GitHub Pages corrigido, Módulo de Chat isolado e Firebase configurado.',
+      message: 'Build versao_v1.4 ativa! Deploy FTP automático no domínio oficial, Módulo de Chat isolado e Firebase configurado.',
       type: 'info',
       read: false,
       createdAt: new Date().toISOString(),
@@ -287,7 +287,7 @@
   // Sanfonas independentes por área funcional:
   // - modulo_1: Módulo 1.0 — Layout, Design & Identidade Visual
   // - modulo_2: Módulo 2.0 — Usuários, Patentes & Permissões (inclui itens 2.0, 2.1, 2.2, 2.3 e 2.4)
-  // - modulo_3: Módulo 3.0 — Chat Isolado, Firebase & GitHub Pages
+  // - modulo_3: Módulo 3.0 — Chat Isolado, Firebase & Deploy FTP
   const DEFAULT_VALIDATION_ITEMS = [
     // --- MÓDULO 1.0 — Layout, Design & Identidade Visual ---
     {
@@ -548,13 +548,13 @@
       note: '',
     },
 
-    // --- MÓDULO 3.0 — Chat Isolado, Firebase & GitHub Pages ---
+    // --- MÓDULO 3.0 — Chat Isolado, Firebase & Deploy FTP ---
     {
       id: 'v3_0_pages_deploy_fix',
       moduleGroup: 'modulo_3',
       subversion: '3.0',
-      title: '[3.0] Deploy online no GitHub Pages funcionando (enablement: true)',
-      description: 'Workflow .github/workflows/deploy-pages.yml ativa o Pages automaticamente e mantém o deploy FTP manual.',
+      title: '[3.0] Deploy automático via FTP ativo (GitHub Pages deixado para depois)',
+      description: 'Observação: o GitHub Pages ficou pendente/deixado para depois; deploy-pages.yml removido e foco em deploy automático via FTP (.github/workflows/deploy-ftp.yml) no domínio oficial qgdopapai.com.br.',
       status: 'pending',
       note: '',
     },
@@ -1301,8 +1301,8 @@
       if (!url) return '';
       const cache = safeRead(STORAGE_KEYS.PREVIEW_CACHE, {});
       if (cache && typeof cache[url] === 'string' && cache[url]) return cache[url];
-      if (typeof url === 'string' && url.indexOf('/uploads/') === 0) {
-        const rel = '.' + url;
+      if (typeof url === 'string' && (url.indexOf('/uploads/') === 0 || url.indexOf('uploads/') === 0)) {
+        const rel = url.indexOf('/') === 0 ? '.' + url : './' + url;
         if (cache && typeof cache[rel] === 'string' && cache[rel]) return cache[rel];
         return rel;
       }

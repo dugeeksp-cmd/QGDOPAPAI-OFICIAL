@@ -51,8 +51,12 @@
     if (resolved === rawUrl && hubService && typeof hubService.resolvePhotoDisplaySrc === 'function') {
       resolved = hubService.resolvePhotoDisplaySrc(rawUrl);
     }
-    if (typeof resolved === 'string' && resolved.indexOf('./') === 0 && global.location.pathname.indexOf('/modulo-chat/') !== -1) {
-      resolved = '../' + resolved.slice(2);
+    if (typeof resolved === 'string' && global.location.pathname.indexOf('/modulo-chat/') !== -1) {
+      if (resolved.indexOf('./') === 0) {
+        resolved = '../' + resolved.slice(2);
+      } else if (/^(?:uploads|assets)\//i.test(resolved)) {
+        resolved = '../' + resolved;
+      }
     }
     return sanitizeSafeUrl(resolved);
   }
@@ -450,7 +454,7 @@
             bubble.appendChild(note);
           }
         } else if (msg.type === 'audio') {
-          const safeAudio = sanitizeSafeUrl(msg.audioUrl);
+          const safeAudio = resolveAvatarSrc(msg.audioUrl, repo, hubService);
           if (safeAudio && !msg.isSimulatedAudio) {
             const audioEl = document.createElement('audio');
             audioEl.className = 'chat-audio-native';

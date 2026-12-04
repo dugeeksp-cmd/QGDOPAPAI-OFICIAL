@@ -3875,9 +3875,9 @@
           note: 'Atualização 2.4 (sobre 2.0 + 2.1 + 2.2 + 2.3): controle direto do Meet no Lobby/Admin do Papai (link, ligado verde/desligado cinza e entrar), Meet oculto nos usuários quando desligado, card limpo com Editar Perfil/Foto em camada organizada e Salas de Chat Ativas + 3 salas fixas (Família, Miguel/Papai, Sophia/Papai).',
         },
         modulo_3: {
-          title: 'Módulo 3.0 — Chat Isolado, Firebase & GitHub Pages',
-          subtitle: 'Deploy GitHub Pages, pasta ./modulo-chat/ isolada, Firebase em tempo real e Galeria',
-          note: 'Build versao_v1.4: workflow GitHub Pages corrigido (enablement: true), módulo de chat isolado em ./modulo-chat/ com permissões independentes, configuração centralizada em ./firebase-config.js, histórico de 6h em chat_historico e moderação da Galeria.',
+          title: 'Módulo 3.0 — Chat Isolado, Firebase & Deploy FTP',
+          subtitle: 'Deploy FTP automático, pasta ./modulo-chat/ isolada, Firebase em tempo real e Galeria',
+          note: 'Build versao_v1.4: GitHub Pages ficou pendente/deixado para depois; foco atualizado para deploy automático direto via FTP no domínio oficial (qgdopapai.com.br) a cada commit na branch main. Estrutura e rotas 100% relativas revisadas, módulo de chat isolado em ./modulo-chat/, configuração em ./firebase-config.js, histórico de 6h em chat_historico e moderação da Galeria.',
         },
       };
 

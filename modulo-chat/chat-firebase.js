@@ -413,8 +413,8 @@
       if (!url) return '';
       const cache = safeRead(LOCAL_KEYS.PREVIEW_CACHE, {});
       if (cache && typeof cache[url] === 'string' && cache[url]) return cache[url];
-      if (typeof url === 'string' && url.indexOf('/uploads/') === 0) {
-        const rel = '.' + url;
+      if (typeof url === 'string' && (url.indexOf('/uploads/') === 0 || url.indexOf('uploads/') === 0)) {
+        const rel = url.indexOf('/') === 0 ? '.' + url : './' + url;
         if (cache && typeof cache[rel] === 'string' && cache[rel]) return cache[rel];
         return rel;
       }

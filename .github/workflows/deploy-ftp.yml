@@ -1,6 +1,9 @@
 name: Deploy QG do Papai via FTP
 
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
 
 concurrency:
@@ -34,6 +37,7 @@ jobs:
             **/build/**
             **/src/**
             **/public/**
+            **/uploads/**
             .env*
             .gitignore
             bun.lock
