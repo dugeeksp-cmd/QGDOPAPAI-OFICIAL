@@ -1,0 +1,48 @@
+name: Deploy QG do Papai via FTP
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: ftp-deploy-main
+  cancel-in-progress: true
+
+jobs:
+  ftp-deploy:
+    name: Publicar em qgdopapai.com.br
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Baixar código do repositório
+        uses: actions/checkout@v4
+
+      - name: Enviar arquivos do site via FTP
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          server-dir: ${{ secrets.FTP_SERVER_DIR || './' }}
+          local-dir: ./
+          exclude: |
+            **/.git*
+            **/.git*/**
+            **/.github/**
+            **/.aistudio/**
+            **/node_modules/**
+            **/dist/**
+            **/build/**
+            **/src/**
+            **/public/**
+            .env*
+            .gitignore
+            bun.lock
+            metadata.json
+            package.json
+            package-lock.json
+            tsconfig.json
+            vite.config.ts
+            README.md
