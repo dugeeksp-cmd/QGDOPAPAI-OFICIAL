@@ -1,186 +1,367 @@
 /**
- * QG do Papai — Camada de Serviço e Persistência Desacoplada (Repository Pattern)
+ * QG do Papai — Camada de Serviço e Persistência Desacoplada (Build versao_v1.0)
  *
- * Em MVP (Versão 1.0), persiste os dados em localStorage e emula assinaturas
- * em tempo real (pub/sub + evento storage entre abas).
- *
- * Para migrar para o Firebase Firestore no futuro, basta substituir a implementação
- * interna dos métodos abaixo pelas chamadas do SDK oficial (getDoc, setDoc,
- * collection, onSnapshot) mantendo exatamente a mesma interface pública.
+ * Arquitetura Repository Pattern preparada para sincronização em tempo real
+ * com o Firebase Firestore (onSnapshot), utilizando localStorage como camada
+ * imediata e fallback funcional sem armazenar mídia pesada no banco.
  */
 
 (function (global) {
   'use strict';
 
   const STORAGE_KEYS = {
-    CONFIG: 'qgdopapai_v1_config',
-    USERS: 'qgdopapai_v1_usuarios',
-    VALIDATION: 'qgdopapai_v1_logs_validacao',
-    CUSTOM_COLLECTION_PREFIX: 'qgdopapai_v1_col_',
+    CONFIG: 'qgdopapai_v2_config',
+    USERS: 'qgdopapai_v2_usuarios',
+    DEFAULT_GALLERY: 'qgdopapai_v2_galeria_padrao',
+    ALERTS: 'qgdopapai_v2_alertas',
+    PRESENCE: 'qgdopapai_v2_presenca',
+    INVITES: 'qgdopapai_v2_convites',
+    VALIDATION: 'qgdopapai_v2_logs_validacao',
+    PREVIEW_CACHE: 'qgdopapai_v2_preview_cache',
+    CUSTOM_COLLECTION_PREFIX: 'qgdopapai_v2_col_',
   };
+
+  const BUILD_VERSION = 'versao_v1.0';
+  const SESSION_UID_KEY = 'qgdopapai_v2_session_uid';
+  const PRESENCE_TTL_MS = 60000;
 
   const FIRESTORE_COLLECTIONS = {
     CONFIG: 'qg_config',
     USERS: 'usuarios',
+    DEFAULT_GALLERY: 'galeria_padrao',
+    ALERTS: 'alertas_qg',
+    PRESENCE: 'presenca_online',
+    INVITES: 'convites',
     VALIDATION_LOGS: 'logs_validacao',
   };
 
+  const RANKS = [
+    { id: 'General', label: 'General', order: 1, scope: 'papai' },
+    { id: 'Tenente', label: 'Tenente', order: 2, scope: 'filhos' },
+    { id: 'Capitão', label: 'Capitão', order: 3, scope: 'filhos' },
+    { id: 'Soldado', label: 'Soldado', order: 4, scope: 'outros' },
+    { id: 'Recruta', label: 'Recruta', order: 5, scope: 'outros' },
+  ];
+
+  // Lista completa das 10 permissões granulares do sistema
+  const PERMISSIONS_CATALOG = [
+    { key: 'chat', label: 'Acessar Chat' },
+    { key: 'jogos', label: 'Acessar Jogos' },
+    { key: 'createRooms', label: 'Criar Salas Públicas e Privadas' },
+    { key: 'inviteUsers', label: 'Convidar Novos Usuários para o QG' },
+    { key: 'approvePending', label: 'Aprovar Cadastros Pendentes (como Responsável)' },
+    { key: 'configBrawlPassword', label: 'Configurar Senha de Convite Brawl Stars (4 dígitos)' },
+    { key: 'toggleMeet', label: 'Ativar / Desativar Botão "Papai tá ON no Google Meet"' },
+    { key: 'editMission', label: 'Editar Missão / Aviso do Dia no Lobby' },
+    { key: 'moderateChat', label: 'Moderar / Visualizar Histórico de Chats' },
+    { key: 'manageGallery', label: 'Gerenciar Galeria de Avatares Padrão' },
+  ];
+
+  function getDefaultPermissionsForRank(rank) {
+    if (rank === 'General') {
+      return {
+        chat: true,
+        jogos: true,
+        createRooms: true,
+        inviteUsers: true,
+        approvePending: true,
+        configBrawlPassword: true,
+        toggleMeet: true,
+        editMission: true,
+        moderateChat: true,
+        manageGallery: true,
+        meet: true,
+        adminMaster: true,
+      };
+    }
+    if (rank === 'Tenente' || rank === 'Capitão') {
+      return {
+        chat: true,
+        jogos: true,
+        createRooms: true,
+        inviteUsers: true,
+        approvePending: false,
+        configBrawlPassword: true,
+        toggleMeet: false,
+        editMission: false,
+        moderateChat: false,
+        manageGallery: false,
+        meet: true,
+        adminMaster: false,
+      };
+    }
+    if (rank === 'Soldado') {
+      return {
+        chat: true,
+        jogos: true,
+        createRooms: false,
+        inviteUsers: false,
+        approvePending: false,
+        configBrawlPassword: false,
+        toggleMeet: false,
+        editMission: false,
+        moderateChat: false,
+        manageGallery: false,
+        meet: true,
+        adminMaster: false,
+      };
+    }
+    // Recruta
+    return {
+      chat: true,
+      jogos: true,
+      createRooms: false,
+      inviteUsers: false,
+      approvePending: false,
+      configBrawlPassword: false,
+      toggleMeet: false,
+      editMission: false,
+      moderateChat: false,
+      manageGallery: false,
+      meet: true,
+      adminMaster: false,
+    };
+  }
+
   const DEFAULT_CONFIG = {
     id: 'global',
-    version: '1.0',
+    version: BUILD_VERSION,
+    papaiOnlineStatus: 'online',
     meetActive: true,
     meetUrl: 'https://meet.google.com/new',
-    meetLabel: 'Papai tá ON no Google Meet',
     dailyMission: 'Espalhar alegria, ajudar em casa e jogar uma partida juntos mais tarde!',
     familySeal: 'Clã Unido & Forte',
     familyMessage:
       'Este QG foi criado com muito amor pelo Papai para estarmos sempre pertinho — conversando, brincando e torcendo um pelo outro todos os dias.',
     familyPhotoUrl: '',
+    brawlInviters: ['Ravenna', 'Miguel', 'Eduardo'],
     updatedAt: new Date().toISOString(),
   };
 
+  // Sistema inicia APENAS com o usuário Papai (General, senha 123).
   const DEFAULT_USERS = [
     {
-      id: 'usr_papai',
-      name: 'Papai',
-      role: 'admin',
-      avatar: 'papai',
-      pin: '2026',
-      permissions: {
-        chat: true,
-        jogos: true,
-        admin: true,
-        meet: true,
-      },
-      active: true,
+      id: 'papai',
+      profileKind: 'papai',
+      username: 'papai',
+      displayName: 'Papai',
+      sex: 'Masculino',
+      rank: 'General',
+      password: '123',
+      brawlPassword: '2026',
+      avatarUrl: '',
+      avatarEmoji: '🧔',
+      isResponsible: false,
+      responsibleFor: '',
+      approvalStatus: 'approved',
+      invitedBy: '',
+      brawlInviterName: '',
+      signupOrigin: 'system',
+      inviteId: '',
+      personalPhotos: [],
+      permissions: getDefaultPermissionsForRank('General'),
       createdAt: '2026-01-01T10:00:00.000Z',
-    },
-    {
-      id: 'usr_miguel',
-      name: 'Miguel',
-      role: 'filho',
-      avatar: 'menino',
-      pin: '1234',
-      permissions: {
-        chat: true,
-        jogos: true,
-        admin: false,
-        meet: true,
-      },
-      active: true,
-      createdAt: '2026-01-01T10:05:00.000Z',
-    },
-    {
-      id: 'usr_sophia',
-      name: 'Sophia',
-      role: 'filho',
-      avatar: 'menina',
-      pin: '5678',
-      permissions: {
-        chat: true,
-        jogos: true,
-        admin: false,
-        meet: true,
-      },
-      active: true,
-      createdAt: '2026-01-01T10:10:00.000Z',
     },
   ];
 
+  const DEFAULT_GALLERY = [];
+
+  const DEFAULT_ALERTS = [
+    {
+      id: 'alerta_boas_vindas',
+      fromUser: 'Sistema QG',
+      message: 'Build versao_v1.0 ativa! Brawl Stars, 10 permissões granulares e validação por módulos prontos.',
+      type: 'info',
+      read: false,
+      createdAt: new Date().toISOString(),
+    },
+  ];
+
+  // Sanfonas independentes por área funcional:
+  // - modulo_1: Módulo 1.0 — Layout, Design & Identidade Visual
+  // - modulo_2: Módulo 2.0 — Usuários, Patentes & Permissões (inclui itens 2.0, 2.1 e 2.2)
   const DEFAULT_VALIDATION_ITEMS = [
+    // --- MÓDULO 1.0 — Layout, Design & Identidade Visual ---
     {
-      id: 'val_home_logo',
-      group: 'Hub Principal (index.html)',
-      title: 'Logotipo horizontal oficial centralizado no topo',
-      description: 'Verifica exibição responsiva de logo-horizontal.png sem cortes ou distorção.',
+      id: 'v1_logos_favicon',
+      moduleGroup: 'modulo_1',
+      subversion: '1.0',
+      title: 'Logotipos oficiais (horizontal no topo, vertical no favicon e rodapés)',
+      description: 'logo-horizontal.png na Home e logo-vertical.png pequeno nos rodapés e aba do navegador.',
       status: 'pending',
       note: '',
     },
     {
-      id: 'val_home_meet_banner',
-      group: 'Hub Principal (index.html)',
+      id: 'v1_meet_banner',
+      moduleGroup: 'modulo_1',
+      subversion: '1.0',
       title: 'Banner "Papai tá ON no Google Meet" visível e clicável',
-      description: 'Faixa de largura total visível na Versão 1.0 abrindo o link configurado na Sala de Comando.',
+      description: 'Botão de destaque abrindo o link configurado da reunião.',
       status: 'pending',
       note: '',
     },
     {
-      id: 'val_home_mission',
-      group: 'Hub Principal (index.html)',
-      title: 'Exibição da Mensagem / Missão do Dia',
-      description: 'Texto dinâmico salvo na Sala de Comando aparece corretamente no Hub.',
+      id: 'v1_chat_jogos_links',
+      moduleGroup: 'modulo_1',
+      subversion: '1.0',
+      title: 'Atalhos para Chat e Jogos nos subdomínios',
+      description: 'Links apontando corretamente para chat.qgdopapai.com.br e jogos.qgdopapai.com.br.',
       status: 'pending',
       note: '',
     },
     {
-      id: 'val_home_cards',
-      group: 'Hub Principal (index.html)',
-      title: 'Grade de Cards Principais (Chat, Jogos, Sala de Comando)',
-      description: 'Botões grandes com bom toque no celular apontando para chat.qgdopapai.com.br, jogos.qgdopapai.com.br e sala-de-comando.html.',
+      id: 'v1_home_footer',
+      moduleGroup: 'modulo_1',
+      subversion: '1.0',
+      title: 'Rodapé acolhedor da família na Home e compacto nas internas',
+      description: 'Espaço para foto da família, mensagem afetiva do Papai e rodapé resumido nas demais páginas.',
       status: 'pending',
       note: '',
     },
     {
-      id: 'val_home_footer',
-      group: 'Hub Principal (index.html)',
-      title: 'Rodapé completo da família na Home',
-      description: 'Espaço de foto da família, selo "Clã Unido & Forte", mensagem afetiva, logo-vertical.png pequeno e tag Versão: 1.0.',
+      id: 'v1_mobile_first',
+      moduleGroup: 'modulo_1',
+      subversion: '1.0',
+      title: 'Layout Mobile-First limpo sem rolagem horizontal',
+      description: 'Botões grandes confortáveis para uso com o polegar e alto contraste.',
+      status: 'pending',
+      note: '',
+    },
+
+    // --- MÓDULO 2.0 — Usuários, Patentes & Permissões (inclui 2.0, 2.1 e 2.2) ---
+    {
+      id: 'v2_home_two_buttons',
+      moduleGroup: 'modulo_2',
+      subversion: '2.0',
+      title: '[2.0] Porta de entrada dinâmica na Home (Membro Cadastrado / Visitante)',
+      description: 'Exibe os botões iniciais e alterna o fluxo na própria tela com botão Voltar.',
       status: 'pending',
       note: '',
     },
     {
-      id: 'val_admin_meet',
-      group: 'Sala de Comando (sala-de-comando.html)',
-      title: 'Toggle do Google Meet e campo de link da reunião',
-      description: 'Liga/desliga o status ON/OFF e salva o URL personalizado no localStorage.',
+      id: 'v2_home_visitor_flow',
+      moduleGroup: 'modulo_2',
+      subversion: '2.0',
+      title: '[2.0] Fluxo de Visitante com aviso de "em construção" e botão Voltar',
+      description: 'Substitui os botões iniciais na própria tela sem modais pesados.',
       status: 'pending',
       note: '',
     },
     {
-      id: 'val_admin_mission',
-      group: 'Sala de Comando (sala-de-comando.html)',
-      title: 'Edição da Mensagem / Missão do Dia',
-      description: 'Salva e atualiza o recado exibido no Lobby da família.',
+      id: 'v2_home_member_login',
+      moduleGroup: 'modulo_2',
+      subversion: '2.0',
+      title: '[2.0] Login de Membro Cadastrado (Google reservado + senha 123 / 321)',
+      description: 'Senha 123 entra como Papai; senha 321 permite escolher entre Miguel e Sophia quando ambos usam 321.',
       status: 'pending',
       note: '',
     },
     {
-      id: 'val_admin_users_crud',
-      group: 'Sala de Comando (sala-de-comando.html)',
-      title: 'Cadastro, edição e exclusão de usuários (Papai, Miguel, Sophia e Convidados)',
-      description: 'Configuração de Nome, Avatar, PIN e permissões granulares (Chat, Jogos, Sala de Comando, Meet).',
+      id: 'v2_initial_only_papai',
+      moduleGroup: 'modulo_2',
+      subversion: '2.0',
+      title: '[2.0] Base inicial contendo apenas Papai (General, senha 123)',
+      description: 'Miguel e Sophia não vêm pré-criados e são cadastrados pelo Papai na interface.',
       status: 'pending',
       note: '',
     },
     {
-      id: 'val_admin_shortcuts',
-      group: 'Sala de Comando (sala-de-comando.html)',
-      title: 'Atalhos Administrativos para Chat e Jogos como Papai',
-      description: 'Botões rápidos para abrir os subdomínios já identificados como Administrador.',
+      id: 'v2_papai_user_crud_ranks',
+      moduleGroup: 'modulo_2',
+      subversion: '2.0',
+      title: '[2.0] Cadastro de usuários, Nome de exibição automático, Sexo e 5 Patentes',
+      description: 'Hierarquia General > Tenente > Capitão > Soldado > Recruta controlada apenas pelo Admin Master.',
       status: 'pending',
       note: '',
     },
     {
-      id: 'val_global_nav_qa',
-      group: 'Navegação Global, Mobile-First e QA',
-      title: 'Botão flutuante "Versão 1.0", rodapés internos e favicon',
-      description: 'Botão flutuante no canto inferior direito em todas as páginas, rodapé compacto nas internas e logo-vertical.png na aba.',
+      id: 'v2_papai_default_gallery',
+      moduleGroup: 'modulo_2',
+      subversion: '2.0',
+      title: '[2.0] Galeria de fotos padrão (upload.php / Menino e Menina)',
+      description: 'Upload envia apenas URLs para /uploads/padrao/ sem Base64 pesado no Firestore.',
       status: 'pending',
       note: '',
     },
     {
-      id: 'val_mobile_ergonomics',
-      group: 'Navegação Global, Mobile-First e QA',
-      title: 'Ergonomia Mobile-First sem rolagem horizontal',
-      description: 'Espaçamento confortável para o polegar, alto contraste ao ar livre e feedback visual ao toque.',
+      id: 'v2_miguel_sophia_pages',
+      moduleGroup: 'modulo_2',
+      subversion: '2.0',
+      title: '[2.0] Páginas miguel.html e sophia.html e área de avatares privados',
+      description: 'Mostram status do Papai, Meet ativo, atalhos Chat/Jogos, escolha de foto padrão e upload privado.',
       status: 'pending',
       note: '',
     },
     {
-      id: 'val_qa_generator',
-      group: 'Navegação Global, Mobile-First e QA',
-      title: 'Checklist persistente e Gerador de Log de Correções',
-      description: 'Checkboxes/notas salvos localmente e botão de copiar apenas os itens com problema formatados para prompt.',
+      id: 'v2_1_online_presence_bar',
+      moduleGroup: 'modulo_2',
+      subversion: '2.1',
+      title: '[2.1] Barra "Quem está online" em tempo real no Lobby',
+      description: 'Exibe mensagem amigável quando todos estão offline e mostra nome/avatar com bolinha verde quando ativos.',
+      status: 'pending',
+      note: '',
+    },
+    {
+      id: 'v2_1_lobby_and_hamburger',
+      moduleGroup: 'modulo_2',
+      subversion: '2.1',
+      title: '[2.1] Lobby padrão pós-login e Menu Hambúrguer na Administração do Papai',
+      description: 'Todos acessam o Lobby; Papai tem acesso à Sala de Comando organizada com menu hambúrguer.',
+      status: 'pending',
+      note: '',
+    },
+    {
+      id: 'v2_1_responsible_checkbox',
+      moduleGroup: 'modulo_2',
+      subversion: '2.1',
+      title: '[2.1] Vínculo de Responsável por Miguel / Sophia para aprovação',
+      description: 'Não altera a patente do usuário; vincula responsabilidade por Miguel ou Sophia para aprovar convites.',
+      status: 'pending',
+      note: '',
+    },
+    {
+      id: 'v2_1_invites_and_approval',
+      moduleGroup: 'modulo_2',
+      subversion: '2.1',
+      title: '[2.1] Fluxo de convite por Miguel/Sophia, cadastro pendente e aprovação restrita',
+      description: 'Convidado entra como Pendente até ser aprovado pelo Papai (General) ou pelo Responsável vinculado.',
+      status: 'pending',
+      note: '',
+    },
+    // --- Atualização 2.2 dentro do Módulo 2.0 ---
+    {
+      id: 'v2_2_brawl_entry_flow',
+      moduleGroup: 'modulo_2',
+      subversion: '2.2',
+      title: '[2.2] Botão "⭐ Brawl Stars" abaixo de Visitante + verificação de 4 caracteres',
+      description: 'Valida simultaneamente as senhas Brawl Stars configuradas nos perfis autorizados e exibe erro claro se inválida.',
+      status: 'pending',
+      note: '',
+    },
+    {
+      id: 'v2_2_brawl_quick_signup',
+      moduleGroup: 'modulo_2',
+      subversion: '2.2',
+      title: '[2.2] Cadastro rápido Brawl Stars (Nome, Usuário, Senha, "Quem convidou você?")',
+      description: 'Lista Ravenna, Miguel e Eduardo (editáveis pelo Papai) e envia o cadastro como Pendente de Aprovação.',
+      status: 'pending',
+      note: '',
+    },
+    {
+      id: 'v2_2_brawl_config_profiles',
+      moduleGroup: 'modulo_2',
+      subversion: '2.2',
+      title: '[2.2] Configurar Senha Brawl Stars (4 dígitos) nos perfis e 3 nomes no Papai',
+      description: 'Papai, Miguel, Sophia e usuários com permissão configuram sua própria senha de 4 caracteres independentemente.',
+      status: 'pending',
+      note: '',
+    },
+    {
+      id: 'v2_2_granular_permissions',
+      moduleGroup: 'modulo_2',
+      subversion: '2.2',
+      title: '[2.2] Expansão automática das 10 permissões individuais por checkbox (exclusivo Papai)',
+      description: 'Patente pré-marca defaults e abre as 10 checkboxes para o General personalizar inclusive em Recrutas.',
       status: 'pending',
       note: '',
     },
@@ -195,12 +376,10 @@
   function safeRead(key, fallback) {
     try {
       const raw = global.localStorage.getItem(key);
-      if (!raw) {
-        return clone(fallback);
-      }
+      if (!raw) return clone(fallback);
       return JSON.parse(raw);
     } catch (err) {
-      console.warn('[QGDataService] Falha ao ler localStorage:', err);
+      console.warn('[QGDataService] Erro ao ler localStorage:', err);
       return clone(fallback);
     }
   }
@@ -210,7 +389,7 @@
       global.localStorage.setItem(key, JSON.stringify(value));
       return true;
     } catch (err) {
-      console.warn('[QGDataService] Falha ao gravar localStorage:', err);
+      console.warn('[QGDataService] Erro ao gravar localStorage:', err);
       return false;
     }
   }
@@ -222,16 +401,55 @@
       try {
         cb(clone(payload));
       } catch (err) {
-        console.error('[QGDataService] Erro em subscriber:', err);
+        console.error('[QGDataService] Erro em listener:', err);
       }
     });
   }
 
-  function resolveCollectionKey(collectionName) {
+  function resolveKey(collectionName) {
     if (collectionName === FIRESTORE_COLLECTIONS.CONFIG) return STORAGE_KEYS.CONFIG;
     if (collectionName === FIRESTORE_COLLECTIONS.USERS) return STORAGE_KEYS.USERS;
+    if (collectionName === FIRESTORE_COLLECTIONS.DEFAULT_GALLERY) return STORAGE_KEYS.DEFAULT_GALLERY;
+    if (collectionName === FIRESTORE_COLLECTIONS.ALERTS) return STORAGE_KEYS.ALERTS;
+    if (collectionName === FIRESTORE_COLLECTIONS.PRESENCE) return STORAGE_KEYS.PRESENCE;
+    if (collectionName === FIRESTORE_COLLECTIONS.INVITES) return STORAGE_KEYS.INVITES;
     if (collectionName === FIRESTORE_COLLECTIONS.VALIDATION_LOGS) return STORAGE_KEYS.VALIDATION;
     return STORAGE_KEYS.CUSTOM_COLLECTION_PREFIX + collectionName;
+  }
+
+  function normalizeUser(user) {
+    const rank = user && user.rank ? user.rank : 'Recruta';
+    const basePerms = getDefaultPermissionsForRank(rank);
+    const mergedPerms = Object.assign({}, basePerms, user && user.permissions ? user.permissions : {});
+    if (user && user.isResponsible) {
+      mergedPerms.approvePending = true;
+    }
+    const isResp = Boolean((user && user.isResponsible) || mergedPerms.approvePending);
+
+    return Object.assign(
+      {
+        profileKind: 'outro',
+        sex: 'Masculino',
+        rank: rank,
+        brawlPassword: user && user.profileKind === 'papai' ? '2026' : '',
+        avatarUrl: '',
+        isResponsible: isResp && rank !== 'General',
+        responsibleFor: isResp && rank !== 'General' ? (user && user.responsibleFor) || 'miguel' : '',
+        approvalStatus: 'approved',
+        invitedBy: '',
+        brawlInviterName: '',
+        signupOrigin: 'admin',
+        inviteId: '',
+        personalPhotos: [],
+      },
+      user,
+      {
+        permissions: mergedPerms,
+        isResponsible: isResp && rank !== 'General',
+        responsibleFor:
+          isResp && rank !== 'General' ? (user && user.responsibleFor) || 'miguel' : '',
+      }
+    );
   }
 
   function ensureSeedData() {
@@ -241,14 +459,42 @@
     if (!global.localStorage.getItem(STORAGE_KEYS.USERS)) {
       safeWrite(STORAGE_KEYS.USERS, DEFAULT_USERS);
     }
+    if (!global.localStorage.getItem(STORAGE_KEYS.DEFAULT_GALLERY)) {
+      safeWrite(STORAGE_KEYS.DEFAULT_GALLERY, DEFAULT_GALLERY);
+    }
+    if (!global.localStorage.getItem(STORAGE_KEYS.ALERTS)) {
+      safeWrite(STORAGE_KEYS.ALERTS, DEFAULT_ALERTS);
+    }
+    if (!global.localStorage.getItem(STORAGE_KEYS.PRESENCE)) {
+      safeWrite(STORAGE_KEYS.PRESENCE, []);
+    }
+    if (!global.localStorage.getItem(STORAGE_KEYS.INVITES)) {
+      safeWrite(STORAGE_KEYS.INVITES, []);
+    }
     if (!global.localStorage.getItem(STORAGE_KEYS.VALIDATION)) {
       safeWrite(STORAGE_KEYS.VALIDATION, DEFAULT_VALIDATION_ITEMS);
     }
   }
 
   function generateId(prefix) {
-    const rand = Math.random().toString(36).slice(2, 7);
-    return (prefix || 'item') + '_' + Date.now().toString(36) + '_' + rand;
+    return (prefix || 'id') + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
+  }
+
+  function slugifyUsername(name) {
+    return String(name || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9_-]/g, '')
+      .slice(0, 28);
+  }
+
+  function prunePresence(list) {
+    const now = Date.now();
+    return (Array.isArray(list) ? list : []).filter(function (entry) {
+      const ts = Number(entry && entry.lastSeenTs ? entry.lastSeenTs : 0);
+      return now - ts <= PRESENCE_TTL_MS;
+    });
   }
 
   ensureSeedData();
@@ -258,7 +504,15 @@
       if (event.key === STORAGE_KEYS.CONFIG) {
         notify(FIRESTORE_COLLECTIONS.CONFIG, safeRead(STORAGE_KEYS.CONFIG, DEFAULT_CONFIG));
       } else if (event.key === STORAGE_KEYS.USERS) {
-        notify(FIRESTORE_COLLECTIONS.USERS, safeRead(STORAGE_KEYS.USERS, DEFAULT_USERS));
+        notify(FIRESTORE_COLLECTIONS.USERS, safeRead(STORAGE_KEYS.USERS, DEFAULT_USERS).map(normalizeUser));
+      } else if (event.key === STORAGE_KEYS.DEFAULT_GALLERY) {
+        notify(FIRESTORE_COLLECTIONS.DEFAULT_GALLERY, safeRead(STORAGE_KEYS.DEFAULT_GALLERY, DEFAULT_GALLERY));
+      } else if (event.key === STORAGE_KEYS.ALERTS) {
+        notify(FIRESTORE_COLLECTIONS.ALERTS, safeRead(STORAGE_KEYS.ALERTS, DEFAULT_ALERTS));
+      } else if (event.key === STORAGE_KEYS.PRESENCE) {
+        notify(FIRESTORE_COLLECTIONS.PRESENCE, prunePresence(safeRead(STORAGE_KEYS.PRESENCE, [])));
+      } else if (event.key === STORAGE_KEYS.INVITES) {
+        notify(FIRESTORE_COLLECTIONS.INVITES, safeRead(STORAGE_KEYS.INVITES, []));
       } else if (event.key === STORAGE_KEYS.VALIDATION) {
         notify(FIRESTORE_COLLECTIONS.VALIDATION_LOGS, safeRead(STORAGE_KEYS.VALIDATION, DEFAULT_VALIDATION_ITEMS));
       }
@@ -267,21 +521,27 @@
 
   const QGDataService = {
     mode: 'localStorage',
+    buildVersion: BUILD_VERSION,
     collections: FIRESTORE_COLLECTIONS,
+    ranks: RANKS,
+    permissionsCatalog: PERMISSIONS_CATALOG,
+    getDefaultPermissionsForRank: getDefaultPermissionsForRank,
 
     // =========================================================================
-    // Interface Genérica de Repositório (Compatível com Firestore / onSnapshot)
+    // Repositório Genérico (Pronto para troca por Firestore onSnapshot)
     // =========================================================================
 
     async getItems(collectionName) {
       ensureSeedData();
-      const key = resolveCollectionKey(collectionName);
+      const key = resolveKey(collectionName);
       if (collectionName === FIRESTORE_COLLECTIONS.USERS) {
-        return safeRead(key, DEFAULT_USERS);
+        return safeRead(key, DEFAULT_USERS).map(normalizeUser);
       }
-      if (collectionName === FIRESTORE_COLLECTIONS.VALIDATION_LOGS) {
-        return safeRead(key, DEFAULT_VALIDATION_ITEMS);
-      }
+      if (collectionName === FIRESTORE_COLLECTIONS.DEFAULT_GALLERY) return safeRead(key, DEFAULT_GALLERY);
+      if (collectionName === FIRESTORE_COLLECTIONS.ALERTS) return safeRead(key, DEFAULT_ALERTS);
+      if (collectionName === FIRESTORE_COLLECTIONS.PRESENCE) return prunePresence(safeRead(key, []));
+      if (collectionName === FIRESTORE_COLLECTIONS.INVITES) return safeRead(key, []);
+      if (collectionName === FIRESTORE_COLLECTIONS.VALIDATION_LOGS) return safeRead(key, DEFAULT_VALIDATION_ITEMS);
       const data = safeRead(key, []);
       return Array.isArray(data) ? data : [data];
     },
@@ -289,41 +549,36 @@
     async addItem(collectionName, item) {
       const items = await this.getItems(collectionName);
       const now = new Date().toISOString();
-      const newItem = Object.assign({}, item, {
+      const created = Object.assign({}, item, {
         id: item.id || generateId(collectionName.slice(0, 3)),
         createdAt: item.createdAt || now,
         updatedAt: now,
       });
-      items.push(newItem);
-      safeWrite(resolveCollectionKey(collectionName), items);
+      items.push(created);
+      safeWrite(resolveKey(collectionName), items);
       notify(collectionName, items);
-      return clone(newItem);
+      return clone(created);
     },
 
     async updateItem(collectionName, id, partial) {
       const items = await this.getItems(collectionName);
-      const idx = items.findIndex(function (entry) {
-        return entry.id === id;
-      });
+      const idx = items.findIndex(function (entry) { return entry.id === id; });
       if (idx === -1) {
         throw new Error('Registro não encontrado em ' + collectionName + ': ' + id);
       }
-      const updated = Object.assign({}, items[idx], partial, {
+      items[idx] = Object.assign({}, items[idx], partial, {
         id: items[idx].id,
         updatedAt: new Date().toISOString(),
       });
-      items[idx] = updated;
-      safeWrite(resolveCollectionKey(collectionName), items);
+      safeWrite(resolveKey(collectionName), items);
       notify(collectionName, items);
-      return clone(updated);
+      return clone(items[idx]);
     },
 
     async deleteItem(collectionName, id) {
       const items = await this.getItems(collectionName);
-      const filtered = items.filter(function (entry) {
-        return entry.id !== id;
-      });
-      safeWrite(resolveCollectionKey(collectionName), filtered);
+      const filtered = items.filter(function (entry) { return entry.id !== id; });
+      safeWrite(resolveKey(collectionName), filtered);
       notify(collectionName, filtered);
       return true;
     },
@@ -334,9 +589,10 @@
       }
       listeners.get(collectionName).add(callback);
 
-      // Emissão imediata do estado atual (comportamento equivalente ao onSnapshot inicial)
       if (collectionName === FIRESTORE_COLLECTIONS.CONFIG) {
         this.getGlobalConfig().then(callback);
+      } else if (collectionName === FIRESTORE_COLLECTIONS.VALIDATION_LOGS) {
+        this.getValidationLogs().then(callback);
       } else {
         this.getItems(collectionName).then(callback);
       }
@@ -348,18 +604,91 @@
     },
 
     // =========================================================================
-    // Métodos Específicos de Negócio — QG do Papai
+    // Sessão Ativa e Presença Online
+    // =========================================================================
+
+    setSessionUserId(userId) {
+      try {
+        if (userId) global.sessionStorage.setItem(SESSION_UID_KEY, userId);
+        else global.sessionStorage.removeItem(SESSION_UID_KEY);
+      } catch (err) {
+        console.warn('[QGDataService] sessionStorage indisponível:', err);
+      }
+    },
+
+    getSessionUserId() {
+      try {
+        return global.sessionStorage.getItem(SESSION_UID_KEY) || '';
+      } catch (err) {
+        return '';
+      }
+    },
+
+    async getSessionUser() {
+      const uid = this.getSessionUserId();
+      if (!uid) return null;
+      return this.getUserById(uid);
+    },
+
+    async getActivePresence() {
+      const active = prunePresence(safeRead(STORAGE_KEYS.PRESENCE, []));
+      safeWrite(STORAGE_KEYS.PRESENCE, active);
+      return active;
+    },
+
+    async setUserOnline(user) {
+      if (!user || !user.id) return [];
+      const active = prunePresence(safeRead(STORAGE_KEYS.PRESENCE, [])).filter(function (p) {
+        return p.userId !== user.id;
+      });
+      active.push({
+        userId: user.id,
+        profileKind: user.profileKind || 'outro',
+        displayName: user.displayName || user.username,
+        rank: user.rank || 'Recruta',
+        sex: user.sex || 'Masculino',
+        avatarUrl: user.avatarUrl || '',
+        lastSeenTs: Date.now(),
+      });
+      safeWrite(STORAGE_KEYS.PRESENCE, active);
+      notify(FIRESTORE_COLLECTIONS.PRESENCE, active);
+      return clone(active);
+    },
+
+    async setUserOffline(userId) {
+      if (!userId) return [];
+      const active = prunePresence(safeRead(STORAGE_KEYS.PRESENCE, [])).filter(function (p) {
+        return p.userId !== userId;
+      });
+      safeWrite(STORAGE_KEYS.PRESENCE, active);
+      notify(FIRESTORE_COLLECTIONS.PRESENCE, active);
+      return clone(active);
+    },
+
+    subscribeToPresence(callback) {
+      return this.subscribe(FIRESTORE_COLLECTIONS.PRESENCE, callback);
+    },
+
+    // =========================================================================
+    // Configuração Global do QG + Jogadores Brawl Stars
     // =========================================================================
 
     async getGlobalConfig() {
       ensureSeedData();
       const saved = safeRead(STORAGE_KEYS.CONFIG, DEFAULT_CONFIG);
-      return Object.assign({}, DEFAULT_CONFIG, saved);
+      const merged = Object.assign({}, DEFAULT_CONFIG, saved, {
+        version: BUILD_VERSION,
+      });
+      if (!Array.isArray(merged.brawlInviters) || merged.brawlInviters.length !== 3) {
+        merged.brawlInviters = DEFAULT_CONFIG.brawlInviters.slice();
+      }
+      return merged;
     },
 
     async saveGlobalConfig(partial) {
       const current = await this.getGlobalConfig();
       const next = Object.assign({}, current, partial, {
+        version: BUILD_VERSION,
         updatedAt: new Date().toISOString(),
       });
       safeWrite(STORAGE_KEYS.CONFIG, next);
@@ -371,19 +700,87 @@
       return this.subscribe(FIRESTORE_COLLECTIONS.CONFIG, callback);
     },
 
+    // =========================================================================
+    // Usuários, Patentes, Permissões e Senha Brawl Stars
+    // =========================================================================
+
     async getUsers() {
       return this.getItems(FIRESTORE_COLLECTIONS.USERS);
     },
 
+    async getUserById(id) {
+      const users = await this.getUsers();
+      return users.find(function (u) { return u.id === id; }) || null;
+    },
+
+    async getUserByProfileKind(kind) {
+      const users = await this.getUsers();
+      return users.find(function (u) { return u.profileKind === kind; }) || null;
+    },
+
+    async findUsersByPassword(password) {
+      const clean = String(password || '').trim();
+      if (!clean) return [];
+      const users = await this.getUsers();
+      return users.filter(function (u) {
+        return String(u.password || '') === clean;
+      });
+    },
+
+    async findUserByBrawlPassword(code) {
+      const clean = String(code || '').trim().toUpperCase();
+      if (!/^[A-Z0-9]{4}$/.test(clean)) return null;
+      const users = await this.getUsers();
+      return (
+        users.find(function (u) {
+          const canUseBrawl =
+            u.approvalStatus === 'approved' &&
+            (u.rank === 'General' || (u.permissions && u.permissions.configBrawlPassword));
+          if (!canUseBrawl) return false;
+          const userCode = String(u.brawlPassword || '').trim().toUpperCase();
+          return /^[A-Z0-9]{4}$/.test(userCode) && userCode === clean;
+        }) || null
+      );
+    },
+
     async addUser(userInput) {
-      return this.addItem(FIRESTORE_COLLECTIONS.USERS, userInput);
+      const safeUsername = slugifyUsername(userInput.username || userInput.displayName || 'usuario');
+      const payload = normalizeUser(
+        Object.assign({}, userInput, {
+          id:
+            userInput.id ||
+            (userInput.profileKind === 'miguel' || userInput.profileKind === 'sophia'
+              ? userInput.profileKind
+              : generateId('usr')),
+          username: safeUsername || generateId('usr'),
+          displayName: (userInput.displayName || userInput.username || 'Integrante').trim(),
+          brawlPassword: String(userInput.brawlPassword || '').trim().toUpperCase().slice(0, 4),
+          personalPhotos: Array.isArray(userInput.personalPhotos) ? userInput.personalPhotos : [],
+        })
+      );
+      return this.addItem(FIRESTORE_COLLECTIONS.USERS, payload);
     },
 
     async updateUser(id, partial) {
-      return this.updateItem(FIRESTORE_COLLECTIONS.USERS, id, partial);
+      const nextPartial = Object.assign({}, partial);
+      if (Object.prototype.hasOwnProperty.call(nextPartial, 'brawlPassword')) {
+        nextPartial.brawlPassword = String(nextPartial.brawlPassword || '')
+          .trim()
+          .toUpperCase()
+          .slice(0, 4);
+      }
+      if (nextPartial.permissions) {
+        const approve = Boolean(nextPartial.permissions.approvePending);
+        nextPartial.isResponsible = approve;
+        if (!approve) {
+          nextPartial.responsibleFor = '';
+        }
+      }
+      return this.updateItem(FIRESTORE_COLLECTIONS.USERS, id, nextPartial);
     },
 
     async deleteUser(id) {
+      await this.setUserOffline(id);
       return this.deleteItem(FIRESTORE_COLLECTIONS.USERS, id);
     },
 
@@ -391,16 +788,298 @@
       return this.subscribe(FIRESTORE_COLLECTIONS.USERS, callback);
     },
 
+    // =========================================================================
+    // Convites (Padrão & Brawl Stars) e Aprovações
+    // =========================================================================
+
+    async getInvites() {
+      return this.getItems(FIRESTORE_COLLECTIONS.INVITES);
+    },
+
+    subscribeToInvites(callback) {
+      return this.subscribe(FIRESTORE_COLLECTIONS.INVITES, callback);
+    },
+
+    async createInvite(params) {
+      const creatorKind =
+        params.createdByKind === 'sophia'
+          ? 'sophia'
+          : params.createdByKind === 'miguel'
+          ? 'miguel'
+          : 'papai';
+      const prefix = creatorKind === 'miguel' ? 'MIG' : creatorKind === 'sophia' ? 'SOP' : 'QGP';
+      const randomNum = Math.floor(1000 + Math.random() * 9000);
+      const code = prefix + '-' + randomNum;
+
+      return this.addItem(FIRESTORE_COLLECTIONS.INVITES, {
+        code: code,
+        createdByKind: creatorKind,
+        createdByName: params.createdByName || 'Integrante',
+        guestHintName: (params.guestHintName || '').trim(),
+        status: 'open',
+        registeredUserId: '',
+        approvedByName: '',
+      });
+    },
+
+    async getInviteByCode(code) {
+      const clean = String(code || '').trim().toUpperCase();
+      if (!clean) return null;
+      const invites = await this.getInvites();
+      return invites.find(function (inv) { return String(inv.code || '').toUpperCase() === clean; }) || null;
+    },
+
+    async submitInviteRegistration(code, formInput) {
+      const invite = await this.getInviteByCode(code);
+      if (!invite) throw new Error('Código de convite não encontrado.');
+      if (invite.status !== 'open') throw new Error('Este convite já foi utilizado.');
+
+      const newUser = await this.addUser({
+        profileKind: 'outro',
+        username: formInput.username,
+        displayName: formInput.displayName,
+        sex: formInput.sex || 'Masculino',
+        rank: 'Recruta',
+        password: formInput.password,
+        avatarUrl: '',
+        approvalStatus: 'pending',
+        invitedBy: invite.createdByKind,
+        signupOrigin: 'invite_code',
+        inviteId: invite.id,
+        permissions: getDefaultPermissionsForRank('Recruta'),
+      });
+
+      await this.updateItem(FIRESTORE_COLLECTIONS.INVITES, invite.id, {
+        status: 'pending_approval',
+        registeredUserId: newUser.id,
+        registeredDisplayName: newUser.displayName,
+      });
+
+      return { user: newUser, invite: invite };
+    },
+
+    async submitBrawlStarsRegistration(brawlCode, formInput) {
+      const owner = await this.findUserByBrawlPassword(brawlCode);
+      if (!owner) {
+        throw new Error('Senha Brawl Stars inválida ou expirada.');
+      }
+
+      const inviterName = String(formInput.inviterName || '').trim();
+      const inviterLower = inviterName.toLowerCase();
+      let invitedByKind = owner.profileKind || 'papai';
+      if (inviterLower.indexOf('miguel') !== -1) invitedByKind = 'miguel';
+      else if (inviterLower.indexOf('sophia') !== -1) invitedByKind = 'sophia';
+
+      const newUser = await this.addUser({
+        profileKind: 'outro',
+        username: formInput.username,
+        displayName: formInput.displayName,
+        sex: formInput.sex || 'Masculino',
+        rank: 'Recruta',
+        password: formInput.password,
+        avatarUrl: '',
+        approvalStatus: 'pending',
+        invitedBy: invitedByKind,
+        brawlInviterName: inviterName || owner.displayName,
+        signupOrigin: 'brawl_stars',
+        permissions: getDefaultPermissionsForRank('Recruta'),
+      });
+
+      await this.addAlert(
+        '⭐ Brawl Stars (' + (inviterName || owner.displayName) + ')',
+        newUser.displayName + ' solicitou entrada no QG via Brawl Stars.',
+        'brawl_signup'
+      );
+
+      return { user: newUser, owner: owner };
+    },
+
+    canUserApprovePending(approver, pendingUser) {
+      if (!approver || !pendingUser) return false;
+      if (approver.rank === 'General' || approver.profileKind === 'papai') return true;
+      const hasApprovePerm =
+        Boolean(approver.isResponsible) ||
+        Boolean(approver.permissions && approver.permissions.approvePending);
+      if (
+        approver.approvalStatus === 'approved' &&
+        hasApprovePerm &&
+        approver.responsibleFor &&
+        pendingUser.invitedBy === approver.responsibleFor
+      ) {
+        return true;
+      }
+      return false;
+    },
+
+    async approvePendingUser(pendingUserId, approverUser) {
+      const target = await this.getUserById(pendingUserId);
+      if (!target) throw new Error('Usuário pendente não encontrado.');
+      if (!this.canUserApprovePending(approverUser, target)) {
+        throw new Error('Você não tem permissão para aprovar este cadastro.');
+      }
+
+      const updatedUser = await this.updateUser(target.id, {
+        approvalStatus: 'approved',
+        approvedByName: approverUser.displayName || approverUser.username,
+      });
+
+      if (target.inviteId) {
+        try {
+          await this.updateItem(FIRESTORE_COLLECTIONS.INVITES, target.inviteId, {
+            status: 'approved',
+            approvedByName: approverUser.displayName || approverUser.username,
+          });
+        } catch (err) {
+          console.warn('[QGDataService] Convite associado não encontrado:', err);
+        }
+      }
+
+      return updatedUser;
+    },
+
+    async rejectPendingUser(pendingUserId, approverUser) {
+      const target = await this.getUserById(pendingUserId);
+      if (!target) throw new Error('Usuário pendente não encontrado.');
+      if (!this.canUserApprovePending(approverUser, target)) {
+        throw new Error('Você não tem permissão para recusar este cadastro.');
+      }
+
+      if (target.inviteId) {
+        try {
+          await this.updateItem(FIRESTORE_COLLECTIONS.INVITES, target.inviteId, {
+            status: 'rejected',
+            approvedByName: approverUser.displayName || approverUser.username,
+          });
+        } catch (err) {
+          console.warn('[QGDataService] Convite associado não encontrado:', err);
+        }
+      }
+
+      await this.deleteUser(target.id);
+      return true;
+    },
+
+    // =========================================================================
+    // Galeria de Fotos Padrão & Upload
+    // =========================================================================
+
+    async getDefaultGallery() {
+      return this.getItems(FIRESTORE_COLLECTIONS.DEFAULT_GALLERY);
+    },
+
+    async addDefaultPhoto(photoMeta) {
+      return this.addItem(FIRESTORE_COLLECTIONS.DEFAULT_GALLERY, {
+        url: photoMeta.url,
+        label: photoMeta.label || 'Foto Padrão',
+        forBoy: Boolean(photoMeta.forBoy),
+        forGirl: Boolean(photoMeta.forGirl),
+        simulated: Boolean(photoMeta.simulated),
+      });
+    },
+
+    async deleteDefaultPhoto(photoId) {
+      return this.deleteItem(FIRESTORE_COLLECTIONS.DEFAULT_GALLERY, photoId);
+    },
+
+    subscribeToDefaultGallery(callback) {
+      return this.subscribe(FIRESTORE_COLLECTIONS.DEFAULT_GALLERY, callback);
+    },
+
+    async uploadPhotoFile(file, scope, userId) {
+      if (!file) throw new Error('Selecione um arquivo de imagem.');
+      const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+      if (allowedTypes.indexOf(file.type) === -1) {
+        throw new Error('Formato inválido. Use apenas JPG, PNG ou WEBP.');
+      }
+
+      const safeUser = slugifyUsername(userId || 'usuario') || 'usuario';
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('scope', scope === 'padrao' ? 'padrao' : 'usuarios');
+      if (scope !== 'padrao') formData.append('userId', safeUser);
+
+      try {
+        const res = await fetch('upload.php', {
+          method: 'POST',
+          body: formData,
+          headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        });
+        const contentType = res.headers.get('content-type') || '';
+        if (res.ok && contentType.indexOf('application/json') !== -1) {
+          const data = await res.json();
+          if (data && data.ok && data.url) {
+            return { url: data.url, simulated: false };
+          }
+          if (data && data.error) throw new Error(data.error);
+        }
+      } catch (networkErr) {
+        if (networkErr && networkErr.message && networkErr.message.indexOf('Formato') !== -1) {
+          throw networkErr;
+        }
+      }
+
+      const ext = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
+      const fileSlug = 'foto_' + Date.now().toString(36) + '.' + ext;
+      const simulatedUrl =
+        scope === 'padrao'
+          ? '/uploads/padrao/' + fileSlug
+          : '/uploads/usuarios/' + safeUser + '/' + fileSlug;
+
+      const microThumb = await createMicroPreviewThumbnail(file);
+      if (microThumb) savePreviewCache(simulatedUrl, microThumb);
+
+      return { url: simulatedUrl, simulated: true };
+    },
+
+    resolvePhotoDisplaySrc(url) {
+      if (!url) return '';
+      const cache = safeRead(STORAGE_KEYS.PREVIEW_CACHE, {});
+      if (cache && typeof cache[url] === 'string' && cache[url]) return cache[url];
+      return url;
+    },
+
+    // =========================================================================
+    // Alertas / Chamadas no QG
+    // =========================================================================
+
+    async getAlerts() {
+      return this.getItems(FIRESTORE_COLLECTIONS.ALERTS);
+    },
+
+    async addAlert(fromUser, message, type) {
+      return this.addItem(FIRESTORE_COLLECTIONS.ALERTS, {
+        fromUser: fromUser || 'Família',
+        message: message,
+        type: type || 'call',
+        read: false,
+      });
+    },
+
+    async deleteAlert(alertId) {
+      return this.deleteItem(FIRESTORE_COLLECTIONS.ALERTS, alertId);
+    },
+
+    subscribeToAlerts(callback) {
+      return this.subscribe(FIRESTORE_COLLECTIONS.ALERTS, callback);
+    },
+
+    // =========================================================================
+    // Validação Modular por Área Funcional (Preservando módulos anteriores)
+    // =========================================================================
+
     async getValidationLogs() {
       ensureSeedData();
       const saved = safeRead(STORAGE_KEYS.VALIDATION, DEFAULT_VALIDATION_ITEMS);
-      // Mescla novos itens padrão caso a lista cresça em futuras revisões
       const byId = new Map(saved.map(function (item) { return [item.id, item]; }));
-      const merged = DEFAULT_VALIDATION_ITEMS.map(function (def) {
+      return DEFAULT_VALIDATION_ITEMS.map(function (def) {
         const existing = byId.get(def.id);
-        return existing ? Object.assign({}, def, existing) : clone(def);
+        if (!existing) return clone(def);
+        return Object.assign({}, def, {
+          status: existing.status || def.status,
+          note: typeof existing.note === 'string' ? existing.note : def.note,
+          updatedAt: existing.updatedAt,
+        });
       });
-      return merged;
     },
 
     async saveValidationItem(itemId, status, note) {
@@ -424,6 +1103,45 @@
       return fresh;
     },
   };
+
+  function savePreviewCache(urlKey, dataUrl) {
+    const cache = safeRead(STORAGE_KEYS.PREVIEW_CACHE, {});
+    cache[urlKey] = dataUrl;
+    safeWrite(STORAGE_KEYS.PREVIEW_CACHE, cache);
+  }
+
+  function createMicroPreviewThumbnail(file) {
+    return new Promise(function (resolve) {
+      const reader = new FileReader();
+      reader.onload = function () {
+        const img = new Image();
+        img.onload = function () {
+          try {
+            const maxDim = 180;
+            const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+            const w = Math.max(1, Math.round(img.width * scale));
+            const h = Math.max(1, Math.round(img.height * scale));
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) {
+              resolve('');
+              return;
+            }
+            ctx.drawImage(img, 0, 0, w, h);
+            resolve(canvas.toDataURL('image/jpeg', 0.78));
+          } catch (err) {
+            resolve('');
+          }
+        };
+        img.onerror = function () { resolve(''); };
+        img.src = String(reader.result || '');
+      };
+      reader.onerror = function () { resolve(''); };
+      reader.readAsDataURL(file);
+    });
+  }
 
   global.QGDataService = QGDataService;
 })(window);

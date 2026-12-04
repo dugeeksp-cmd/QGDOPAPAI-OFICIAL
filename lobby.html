@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Lobby do QG — QG do Papai</title>
+    <meta
+      name="description"
+      content="Lobby da família QG do Papai: presença online em tempo real, atalhos para Chat e Jogos, Brawl Stars, convites e aprovações."
+    />
+    <link rel="icon" type="image/png" href="logo-vertical.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Outfit:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="style.css" />
+    <script src="firebase-service.js" defer></script>
+    <script src="app.js" defer></script>
+  </head>
+  <body data-page="lobby">
+    <main class="page-shell">
+      <!-- Barra Superior do Lobby -->
+      <header class="inner-topbar">
+        <button type="button" id="btn-lobby-logout" class="back-btn tactile">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m15 18-6-6 6-6" />
+          </svg>
+          Início
+        </button>
+        <h1 class="inner-topbar__title">Lobby do QG</h1>
+        <img
+          src="logo-vertical.png"
+          alt="QG do Papai"
+          class="inner-topbar__logo"
+        />
+      </header>
+
+      <!-- 1. Faixa "Quem está online" em tempo real -->
+      <section class="online-presence-bar" aria-live="polite" aria-label="Quem está online no QG">
+        <div class="online-presence-bar__head">
+          <h2 class="online-presence-bar__title">Quem está online agora</h2>
+        </div>
+        <div id="online-presence-content">
+          <p class="online-presence-bar__empty">Que pena, todos estão offline no momento.</p>
+        </div>
+      </section>
+
+      <!-- Aviso caso acesse o lobby sem sessão ativa -->
+      <section id="lobby-no-session" class="panel-card" style="margin-bottom: 18px;" hidden>
+        <h2 class="panel-card__title">Entre com sua senha para acessar o Lobby</h2>
+        <p class="panel-card__subtitle" style="margin-bottom: 14px;">
+          Volte para a tela inicial e acesse como Membro Cadastrado.
+        </p>
+        <a href="index.html" class="btn btn--primary btn--full tactile">Ir para a tela inicial</a>
+      </section>
+
+      <div id="lobby-main-content">
+        <!-- 2. Cartão do Usuário Logado -->
+        <section class="profile-hero-card" aria-label="Seu perfil no lobby">
+          <div class="profile-hero__main">
+            <div class="profile-avatar-frame" id="lobby-avatar-frame">👤</div>
+            <div>
+              <h2 class="profile-hero__name" id="lobby-display-name">Integrante</h2>
+              <p class="profile-hero__meta" id="lobby-meta-line">@usuario</p>
+              <div>
+                <span class="rank-tag rank-tag--recruta" id="lobby-rank-badge">★ Recruta</span>
+                <span class="responsible-tag" id="lobby-responsible-badge" hidden></span>
+              </div>
+            </div>
+          </div>
+
+          <div style="display: flex; flex-direction: column; gap: 8px; align-items: stretch;">
+            <a
+              id="lobby-admin-btn"
+              href="papai.html"
+              class="btn btn--primary tactile"
+              hidden
+            >
+              🛡️ Administração / Sala de Comando
+            </a>
+            <a
+              id="lobby-personal-page-btn"
+              href="miguel.html"
+              class="btn btn--secondary tactile"
+              hidden
+            >
+              📸 Meu Perfil e Fotos
+            </a>
+          </div>
+        </section>
+
+        <!-- 3. Banner Google Meet -->
+        <a
+          id="lobby-meet-banner"
+          href="https://meet.google.com/new"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="meet-banner tactile"
+          hidden
+        >
+          <div class="meet-banner__left">
+            <div class="meet-banner__icon" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M16 13l5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5" />
+                <rect x="2" y="6" width="14" height="12" rx="3" />
+              </svg>
+            </div>
+            <div>
+              <h3 class="meet-banner__title">Papai tá ON no Google Meet 🎥</h3>
+              <p id="lobby-meet-subtitle" class="meet-banner__subtitle">
+                Toque para entrar na sala de vídeo da família
+              </p>
+            </div>
+          </div>
+          <span class="meet-banner__cta">Entrar</span>
+        </a>
+
+        <!-- 4. Atalhos Preparados para Chat e Jogos -->
+        <section class="shortcuts-row" id="lobby-shortcuts-row" aria-label="Sistemas da família">
+          <a
+            id="lobby-chat-link"
+            href="https://chat.qgdopapai.com.br"
+            class="shortcut-card shortcut-card--chat tactile"
+          >
+            <div class="shortcut-card__icon" aria-hidden="true">💬</div>
+            <div>
+              <h3 class="shortcut-card__title">Chat</h3>
+              <p class="shortcut-card__sub">Em integração · chat.qgdopapai.com.br</p>
+            </div>
+          </a>
+          <a
+            id="lobby-jogos-link"
+            href="https://jogos.qgdopapai.com.br"
+            class="shortcut-card shortcut-card--jogos tactile"
+          >
+            <div class="shortcut-card__icon" aria-hidden="true">🎮</div>
+            <div>
+              <h3 class="shortcut-card__title">Jogos</h3>
+              <p class="shortcut-card__sub">Em integração · jogos.qgdopapai.com.br</p>
+            </div>
+          </a>
+        </section>
+
+        <!-- 5. Painéis Dinâmicos por Permissão -->
+        <div class="panel-grid panel-grid--two-col">
+          <!-- Missão e Chamado Rápido -->
+          <section class="panel-card" aria-labelledby="lobby-mission-title">
+            <div class="panel-card__header">
+              <div>
+                <h3 id="lobby-mission-title" class="panel-card__title">Missão do QG</h3>
+                <p class="panel-card__subtitle" id="lobby-papai-status-text">Papai: 🟢 Online no QG</p>
+              </div>
+            </div>
+            <p id="lobby-daily-mission" style="margin: 0 0 16px; font-weight: 600; color: var(--text-primary);"></p>
+            <button type="button" id="lobby-call-papai-btn" class="btn btn--amber btn--full tactile">
+              📣 Chamar o Papai agora
+            </button>
+          </section>
+
+          <!-- Configurar Senha Brawl Stars (Qualquer usuário com permissão configBrawlPassword) -->
+          <section id="lobby-brawl-pass-card" class="panel-card" aria-labelledby="lobby-brawl-pass-title" hidden>
+            <div class="panel-card__header">
+              <div>
+                <h3 id="lobby-brawl-pass-title" class="panel-card__title">⭐ Configurar Senha Brawl Stars</h3>
+                <p class="panel-card__subtitle">
+                  Defina sua senha de 4 caracteres para convidar amigos pelo botão Brawl Stars na tela inicial
+                </p>
+              </div>
+            </div>
+            <form id="lobby-brawl-pass-form">
+              <div class="field-group">
+                <label class="field-label" for="lobby-brawl-pass-input">Sua senha de 4 caracteres</label>
+                <input
+                  id="lobby-brawl-pass-input"
+                  type="text"
+                  maxlength="4"
+                  autocomplete="off"
+                  autocapitalize="characters"
+                  class="field-input brawl-code-input"
+                  placeholder="EX: M1G7"
+                  required
+                />
+              </div>
+              <button type="submit" class="btn btn--amber btn--full tactile">
+                Salvar minha senha Brawl Stars
+              </button>
+            </form>
+          </section>
+
+          <!-- Convites (Liberado por permissão inviteUsers) -->
+          <section id="lobby-invites-card" class="panel-card" aria-labelledby="lobby-invites-title" hidden>
+            <div class="panel-card__header">
+              <div>
+                <h3 id="lobby-invites-title" class="panel-card__title">Enviar Convite</h3>
+                <p class="panel-card__subtitle">
+                  Convide amigos ou familiares (entra pendente até aprovação do Papai ou do seu Responsável)
+                </p>
+              </div>
+            </div>
+
+            <form id="lobby-create-invite-form">
+              <div class="field-group">
+                <label class="field-label" for="invite-guest-hint">Nome da pessoa convidada (opcional)</label>
+                <input
+                  id="invite-guest-hint"
+                  type="text"
+                  class="field-input"
+                  placeholder="Ex: Primo Lucas, Tia Ana..."
+                />
+              </div>
+              <button type="submit" class="btn btn--primary btn--full tactile">
+                🎟️ Gerar convite de cadastro
+              </button>
+            </form>
+
+            <div id="latest-invite-box" class="invite-code-box" hidden>
+              <div>
+                <span style="display:block;font-size:12px;font-weight:700;color:var(--text-muted);">Código do convite</span>
+                <span id="latest-invite-code" class="invite-code-value">MIG-0000</span>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="button" id="btn-copy-invite-link" class="btn btn--secondary btn--sm tactile">
+                  Copiar link
+                </button>
+                <a id="link-test-invite" href="index.html" class="btn btn--primary btn--sm tactile">
+                  Abrir cadastro
+                </a>
+              </div>
+            </div>
+
+            <div id="lobby-my-invites-list" class="users-list" style="margin-top: 14px;"></div>
+          </section>
+
+          <!-- Aprovações Pendentes (General OU usuário com approvePending) -->
+          <section id="lobby-approvals-card" class="panel-card" aria-labelledby="lobby-approvals-title" hidden>
+            <div class="panel-card__header">
+              <div>
+                <h3 id="lobby-approvals-title" class="panel-card__title">Aprovações Pendentes</h3>
+                <p class="panel-card__subtitle" id="lobby-approvals-subtitle">
+                  Cadastros aguardando liberação
+                </p>
+              </div>
+            </div>
+            <div id="lobby-approvals-list" class="users-list"></div>
+          </section>
+
+          <!-- Controles Rápidos Delegados (toggleMeet / editMission) -->
+          <section id="lobby-quick-controls-card" class="panel-card" aria-labelledby="lobby-quick-controls-title" hidden>
+            <div class="panel-card__header">
+              <div>
+                <h3 id="lobby-quick-controls-title" class="panel-card__title">Controles Liberados pelo General</h3>
+                <p class="panel-card__subtitle">Atalhos ativos conforme suas permissões</p>
+              </div>
+            </div>
+            <div id="lobby-quick-meet-wrap" class="toggle-row" hidden>
+              <div class="toggle-row__info">
+                <strong>Papai tá ON no Google Meet</strong>
+                <span>Ativar / desativar botão no Lobby</span>
+              </div>
+              <label class="switch" aria-label="Ativar ou desativar Google Meet">
+                <input type="checkbox" id="lobby-quick-meet-active" />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+            <form id="lobby-quick-mission-form" hidden>
+              <div class="field-group">
+                <label class="field-label" for="lobby-quick-mission-input">Editar Missão / Aviso do Dia</label>
+                <textarea id="lobby-quick-mission-input" class="field-textarea" required></textarea>
+              </div>
+              <button type="submit" class="btn btn--primary btn--full tactile">
+                Atualizar Missão do Dia
+              </button>
+            </form>
+          </section>
+        </div>
+      </div>
+
+      <!-- Rodapé Compacto -->
+      <footer class="compact-footer">
+        <div class="compact-footer__left">
+          <img
+            src="logo-vertical.png"
+            alt="Logo QG do Papai"
+            class="footer-logo-compact"
+          />
+          <span>Feito com muito amor pelo Papai ❤️</span>
+        </div>
+        <a href="validacao.html" class="version-link tactile">versao_v1.0</a>
+      </footer>
+    </main>
+
+    <!-- Botão Flutuante Global "versao_v1.0" -->
+    <a
+      href="validacao.html"
+      class="floating-version-btn tactile"
+      aria-label="Abrir checklist de validação versao_v1.0"
+    >
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M9 11l3 3L22 4" />
+        <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+      </svg>
+      <span>versao_v1.0</span>
+    </a>
+
+    <div id="toast-banner" class="toast-banner" role="status" aria-live="polite"></div>
+  </body>
+</html>

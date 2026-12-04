@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sophia — QG do Papai</title>
+    <meta
+      name="description"
+      content="Espaço pessoal da Sophia no QG do Papai — presença online, convites, senha Brawl Stars, Google Meet, Chat, Jogos e fotos de perfil."
+    />
+    <link rel="icon" type="image/png" href="logo-vertical.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Outfit:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="style.css" />
+    <script src="firebase-service.js" defer></script>
+    <script src="app.js" defer></script>
+  </head>
+  <body data-page="profile" data-profile="sophia">
+    <main class="page-shell">
+      <!-- Barra Superior Padronizada -->
+      <header class="inner-topbar">
+        <a href="lobby.html" class="back-btn tactile">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m15 18-6-6 6-6" />
+          </svg>
+          Lobby
+        </a>
+        <h1 class="inner-topbar__title">Quartel da Sophia</h1>
+        <img
+          src="logo-vertical.png"
+          alt="QG do Papai"
+          class="inner-topbar__logo"
+        />
+      </header>
+
+      <!-- Faixa "Quem está online" em tempo real -->
+      <section class="online-presence-bar" aria-live="polite" aria-label="Quem está online no QG">
+        <div class="online-presence-bar__head">
+          <h2 class="online-presence-bar__title">Quem está online agora</h2>
+        </div>
+        <div id="online-presence-content">
+          <p class="online-presence-bar__empty">Que pena, todos estão offline no momento.</p>
+        </div>
+      </section>
+
+      <!-- Aviso caso o Papai ainda não tenha cadastrado Sophia na base -->
+      <section id="child-unregistered-notice" class="panel-card" style="margin-bottom: 18px;" hidden>
+        <h2 class="panel-card__title">Perfil ainda não cadastrado pelo Papai</h2>
+        <p class="panel-card__subtitle" style="margin-bottom: 14px;">
+          Peça para o Papai entrar em <strong>Membro Cadastrado</strong> com a senha de General e cadastrar o perfil da Sophia.
+        </p>
+        <a href="index.html" class="btn btn--primary btn--full tactile">Voltar para a tela inicial</a>
+      </section>
+
+      <div id="child-profile-content">
+        <!-- 1. Cartão de Identidade do Perfil -->
+        <section class="profile-hero-card" aria-label="Identidade do perfil">
+          <div class="profile-hero__main">
+            <div class="profile-avatar-frame" id="profile-avatar-frame">👧</div>
+            <div>
+              <h2 class="profile-hero__name" id="profile-display-name">Sophia</h2>
+              <p class="profile-hero__meta" id="profile-meta-line">@sophia · Feminino</p>
+              <span class="rank-tag rank-tag--tenente" id="profile-rank-badge">★ Tenente</span>
+            </div>
+          </div>
+          <div class="profile-status-pill" id="profile-papai-status-pill">
+            Papai: 🟢 Online no QG
+          </div>
+        </section>
+
+        <!-- 2. Botão Google Meet -->
+        <a
+          id="profile-meet-banner"
+          href="https://meet.google.com/new"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="meet-banner tactile"
+        >
+          <div class="meet-banner__left">
+            <div class="meet-banner__icon" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M16 13l5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5" />
+                <rect x="2" y="6" width="14" height="12" rx="3" />
+              </svg>
+            </div>
+            <div>
+              <h3 class="meet-banner__title">Papai tá ON no Google Meet 🎥</h3>
+              <p id="profile-meet-subtitle" class="meet-banner__subtitle">
+                Toque para conversar por vídeo com o Papai
+              </p>
+            </div>
+          </div>
+          <span class="meet-banner__cta">Entrar</span>
+        </a>
+
+        <!-- 3. Atalhos Rápidos (Chat e Jogos) -->
+        <section class="shortcuts-row" aria-label="Sistemas da família">
+          <a
+            id="child-chat-link"
+            href="https://chat.qgdopapai.com.br?uid=sophia"
+            class="shortcut-card shortcut-card--chat tactile"
+          >
+            <div class="shortcut-card__icon" aria-hidden="true">💬</div>
+            <div>
+              <h3 class="shortcut-card__title">Chat</h3>
+              <p class="shortcut-card__sub">chat.qgdopapai.com.br</p>
+            </div>
+          </a>
+          <a
+            id="child-jogos-link"
+            href="https://jogos.qgdopapai.com.br?uid=sophia"
+            class="shortcut-card shortcut-card--jogos tactile"
+          >
+            <div class="shortcut-card__icon" aria-hidden="true">🎮</div>
+            <div>
+              <h3 class="shortcut-card__title">Jogos</h3>
+              <p class="shortcut-card__sub">jogos.qgdopapai.com.br</p>
+            </div>
+          </a>
+        </section>
+
+        <!-- 4. Missão, Brawl Stars, Convites, Nome de Exibição e Fotos -->
+        <div class="panel-grid panel-grid--two-col">
+          <div class="panel-grid">
+            <section class="panel-card" aria-labelledby="child-mission-title">
+              <div class="panel-card__header">
+                <div>
+                  <h3 id="child-mission-title" class="panel-card__title">Missão do QG &amp; Chamado</h3>
+                  <p class="panel-card__subtitle">Recado do Papai e botão rápido para chamar</p>
+                </div>
+              </div>
+
+              <p id="child-daily-mission" style="margin: 0 0 16px; font-weight: 600; color: var(--text-primary);"></p>
+
+              <button type="button" id="btn-call-papai" class="btn btn--amber btn--full tactile">
+                📣 Chamar o Papai agora
+              </button>
+            </section>
+
+            <!-- Configurar Senha Brawl Stars (Sophia) -->
+            <section id="child-brawl-pass-card" class="panel-card" aria-labelledby="child-brawl-pass-title">
+              <div class="panel-card__header">
+                <div>
+                  <h3 id="child-brawl-pass-title" class="panel-card__title">⭐ Configurar Senha Brawl Stars</h3>
+                  <p class="panel-card__subtitle">
+                    Sua senha independente de 4 caracteres para convidar amigos pelo botão Brawl Stars
+                  </p>
+                </div>
+              </div>
+              <form id="child-brawl-pass-form">
+                <div class="field-group">
+                  <label class="field-label" for="child-brawl-pass-input">Senha Brawl Stars (4 dígitos)</label>
+                  <input
+                    id="child-brawl-pass-input"
+                    type="text"
+                    maxlength="4"
+                    autocomplete="off"
+                    autocapitalize="characters"
+                    class="field-input brawl-code-input"
+                    placeholder="SOP1"
+                    required
+                  />
+                </div>
+                <button type="submit" class="btn btn--amber btn--full tactile">
+                  Salvar senha Brawl Stars
+                </button>
+              </form>
+            </section>
+
+            <!-- Convites da Sophia -->
+            <section id="child-invite-card" class="panel-card" aria-labelledby="child-invite-title">
+              <div class="panel-card__header">
+                <div>
+                  <h3 id="child-invite-title" class="panel-card__title">Convidar para o QG</h3>
+                  <p class="panel-card__subtitle">
+                    Quem entrar pelo seu convite precisa da aprovação do Papai ou do seu Responsável
+                  </p>
+                </div>
+              </div>
+              <form id="child-create-invite-form">
+                <div class="field-group">
+                  <label class="field-label" for="child-invite-guest-hint">Nome do amigo(a) ou familiar (opcional)</label>
+                  <input
+                    id="child-invite-guest-hint"
+                    type="text"
+                    class="field-input"
+                    placeholder="Ex: Maria, Titia..."
+                  />
+                </div>
+                <button type="submit" class="btn btn--primary btn--full tactile">
+                  🎟️ Gerar convite
+                </button>
+              </form>
+              <div id="child-latest-invite-box" class="invite-code-box" hidden>
+                <div>
+                  <span style="display:block;font-size:12px;font-weight:700;color:var(--text-muted);">Código gerado</span>
+                  <span id="child-latest-invite-code" class="invite-code-value">SOP-0000</span>
+                </div>
+                <a id="child-link-test-invite" href="index.html" class="btn btn--primary btn--sm tactile">
+                  Abrir cadastro
+                </a>
+              </div>
+              <div id="child-invites-list" class="users-list" style="margin-top: 12px;"></div>
+            </section>
+
+            <section class="panel-card" aria-labelledby="child-displayname-title">
+              <div class="panel-card__header">
+                <div>
+                  <h3 id="child-displayname-title" class="panel-card__title">Meu Nome de Exibição</h3>
+                  <p class="panel-card__subtitle">Personalize seu nome de personagem (patente é controlada pelo Papai)</p>
+                </div>
+              </div>
+
+              <form id="child-displayname-form">
+                <div class="field-group">
+                  <label class="field-label" for="child-displayname-input">Nome de exibição</label>
+                  <input
+                    id="child-displayname-input"
+                    type="text"
+                    class="field-input"
+                    placeholder="Ex: Capitã Sophia"
+                    required
+                  />
+                </div>
+                <button type="submit" class="btn btn--primary btn--full tactile">
+                  Atualizar meu nome
+                </button>
+              </form>
+            </section>
+          </div>
+
+          <div class="panel-grid">
+            <section class="panel-card" aria-labelledby="child-default-photos-title">
+              <div class="panel-card__header">
+                <div>
+                  <h3 id="child-default-photos-title" class="panel-card__title">Fotos Padrão do QG</h3>
+                  <p class="panel-card__subtitle">Avatares liberados pelo Papai para o seu perfil</p>
+                </div>
+              </div>
+              <div id="child-default-gallery-grid" class="photo-grid"></div>
+            </section>
+
+            <section class="panel-card" aria-labelledby="child-private-photos-title">
+              <div class="panel-card__header">
+                <div>
+                  <h3 id="child-private-photos-title" class="panel-card__title">Minhas Fotos Pessoais</h3>
+                  <p class="panel-card__subtitle">Histórico privado visível somente para você</p>
+                </div>
+              </div>
+
+              <label class="upload-drop-label tactile">
+                <input type="file" id="child-private-photo-file" accept="image/jpeg,image/png,image/webp" />
+                <span>📸 Enviar nova foto pessoal</span>
+              </label>
+
+              <div id="child-private-gallery-grid" class="photo-grid"></div>
+            </section>
+          </div>
+        </div>
+      </div>
+
+      <!-- Rodapé Compacto -->
+      <footer class="compact-footer">
+        <div class="compact-footer__left">
+          <img
+            src="logo-vertical.png"
+            alt="Logo QG do Papai"
+            class="footer-logo-compact"
+          />
+          <span>Feito com muito amor pelo Papai ❤️</span>
+        </div>
+        <a href="validacao.html" class="version-link tactile">versao_v1.0</a>
+      </footer>
+    </main>
+
+    <!-- Botão Flutuante Global "versao_v1.0" -->
+    <a
+      href="validacao.html"
+      class="floating-version-btn tactile"
+      aria-label="Abrir checklist de validação versao_v1.0"
+    >
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M9 11l3 3L22 4" />
+        <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+      </svg>
+      <span>versao_v1.0</span>
+    </a>
+
+    <div id="toast-banner" class="toast-banner" role="status" aria-live="polite"></div>
+  </body>
+</html>

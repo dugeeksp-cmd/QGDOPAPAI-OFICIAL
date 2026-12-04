@@ -3,22 +3,22 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>QG do Papai — Hub da Família</title>
+    <title>QG do Papai — versao_v1.0</title>
     <meta
       name="description"
-      content="Hub Central e Sala de Comando da família QG do Papai — acesso ao Chat, Jogos, Google Meet e gestão de usuários."
+      content="Porta de entrada da família QG do Papai — acesso para Membros Cadastrados, Visitantes e Convite Brawl Stars."
     />
-    <meta property="og:title" content="QG do Papai — Hub da Família" />
+    <meta property="og:title" content="QG do Papai — versao_v1.0" />
     <meta
       property="og:description"
-      content="Hub Central e Sala de Comando da família QG do Papai — acesso ao Chat, Jogos, Google Meet e gestão de usuários."
+      content="Porta de entrada da família QG do Papai — acesso para Membros Cadastrados, Visitantes e Convite Brawl Stars."
     />
     <meta property="og:type" content="website" />
     <link rel="icon" type="image/png" href="logo-vertical.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Outfit:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Outfit:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="style.css" />
@@ -27,7 +27,7 @@
   </head>
   <body data-page="home">
     <main class="page-shell">
-      <!-- 1. Cabeçalho / Logotipo Oficial Horizontal -->
+      <!-- Logotipo Oficial Horizontal Centralizado -->
       <header class="hub-header">
         <div class="hub-logo-wrap">
           <img
@@ -36,160 +36,349 @@
             class="hub-logo"
           />
         </div>
-
-        <div class="hub-mission-bar" aria-live="polite">
-          <div class="hub-mission-icon" aria-hidden="true">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-            </svg>
-          </div>
-          <div>
-            <span class="hub-mission-label">Missão do Dia no QG</span>
-            <p id="home-daily-mission" class="hub-mission-text">
-              Espalhar alegria, ajudar em casa e jogar uma partida juntos mais tarde!
-            </p>
-          </div>
-        </div>
+        <p class="hub-subtitle">
+          Bem-vindo ao nosso ponto de encontro da família. Escolha como deseja entrar:
+        </p>
       </header>
 
-      <!-- 2. Banner de Chamada Google Meet (Largura Total — sempre visível na v1.0 para testes) -->
-      <section class="meet-banner-section" aria-label="Chamada de vídeo da família">
-        <a
-          id="home-meet-banner"
-          href="https://meet.google.com/new"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="meet-banner tactile"
-        >
-          <div class="meet-banner__left">
-            <div class="meet-banner__icon" aria-hidden="true">
-              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M16 13l5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5" />
-                <rect x="2" y="6" width="14" height="12" rx="3" />
-              </svg>
-            </div>
-            <div>
-              <h1 id="home-meet-title" class="meet-banner__title">
-                Papai tá ON no Google Meet 🎥
-              </h1>
-              <p id="home-meet-subtitle" class="meet-banner__subtitle">
-                Toque aqui para entrar direto na sala de vídeo da família
-              </p>
+      <!-- Porta de Entrada Dinâmica (Alterna na própria tela) -->
+      <section class="entry-stage" aria-label="Acesso ao QG do Papai">
+        <!-- Tela 1: Os 3 botões principais em ordem vertical rigorosa -->
+        <div id="entry-view-initial" class="entry-choice-stack">
+          <button
+            type="button"
+            id="btn-choose-member"
+            class="entry-big-btn entry-big-btn--member entry-big-btn--horizontal tactile"
+          >
+            <span class="entry-big-btn__icon" aria-hidden="true">🛡️</span>
+            <span>
+              <span class="entry-big-btn__title">Membro Cadastrado</span>
+              <span class="entry-big-btn__desc">Papai, Miguel, Sophia e família autorizada</span>
+            </span>
+          </button>
+
+          <button
+            type="button"
+            id="btn-choose-visitor"
+            class="entry-big-btn entry-big-btn--visitor entry-big-btn--horizontal tactile"
+          >
+            <span class="entry-big-btn__icon" aria-hidden="true">👋</span>
+            <span>
+              <span class="entry-big-btn__title">Visitante</span>
+              <span class="entry-big-btn__desc">Acesso para amigos e visitas da família</span>
+            </span>
+          </button>
+
+          <button
+            type="button"
+            id="btn-choose-brawl"
+            class="entry-big-btn entry-big-btn--brawl entry-big-btn--horizontal tactile"
+          >
+            <span class="entry-big-btn__icon" aria-hidden="true">⭐</span>
+            <span>
+              <span class="entry-big-btn__title">⭐ Brawl Stars</span>
+              <span class="entry-big-btn__desc">Entrar com senha rápida de 4 caracteres</span>
+            </span>
+          </button>
+        </div>
+
+        <!-- Tela 2A: Visitante (em construção + opção de usar convite) -->
+        <div id="entry-view-visitor" class="entry-panel" hidden>
+          <div class="visitor-box">
+            <div class="visitor-box__icon" aria-hidden="true">🚧</div>
+            <h1 class="visitor-box__title">Área de Visitantes em construção</h1>
+            <p class="visitor-box__text">
+              Estamos preparando este espaço com carinho para receber amigos e visitas do QG do Papai em breve!
+            </p>
+            <div style="display:flex;flex-direction:column;gap:10px;">
+              <button
+                type="button"
+                id="btn-open-invite-from-visitor"
+                class="btn btn--primary btn--full tactile"
+              >
+                🎟️ Recebi um código de convite
+              </button>
+              <button
+                type="button"
+                id="btn-visitor-back"
+                class="btn btn--secondary btn--full tactile"
+              >
+                ⬅️ Voltar
+              </button>
             </div>
           </div>
-          <span class="meet-banner__cta">
-            Entrar
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M5 12h14" />
-              <path d="m12 5 7 7-7 7" />
+        </div>
+
+        <!-- Tela 2B: Membro Cadastrado (Google reservado + Senha) -->
+        <div id="entry-view-member" class="entry-panel" hidden>
+          <div class="entry-panel__top">
+            <h1 class="entry-panel__title">Entrar no QG</h1>
+            <button
+              type="button"
+              id="btn-member-back"
+              class="back-btn tactile"
+            >
+              ⬅️ Voltar
+            </button>
+          </div>
+
+          <button
+            type="button"
+            id="btn-google-placeholder"
+            class="google-slot-btn tactile"
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z" />
+              <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z" />
+              <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z" />
+              <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z" />
             </svg>
-          </span>
-        </a>
-      </section>
+            <span>Entrar com o Google (reservado para o Papai)</span>
+          </button>
 
-      <!-- 3. Grade de Botões Principais (Cards de Ação com suporte a imagem de fundo futura) -->
-      <section aria-labelledby="hub-actions-title">
-        <h2 id="hub-actions-title" class="section-heading">Para onde vamos hoje?</h2>
+          <div id="google-slot-feedback" class="inline-feedback inline-feedback--info" hidden>
+            O login direto com o Google será ativado em uma etapa futura. Por enquanto, entre usando a senha abaixo.
+          </div>
 
-        <div class="action-grid">
-          <!-- Card: Chat -->
-          <a
-            href="https://chat.qgdopapai.com.br"
-            class="action-card action-card--chat tactile"
-          >
-            <div class="action-card__bg" aria-hidden="true"></div>
-            <div class="action-card__top">
-              <div class="action-card__icon-box" aria-hidden="true">
-                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />
-                </svg>
+          <div class="login-divider">ou acesse com sua senha</div>
+
+          <form id="member-password-form">
+            <div class="field-group">
+              <label class="field-label" for="member-password-input">Senha de acesso</label>
+              <input
+                id="member-password-input"
+                type="password"
+                inputmode="numeric"
+                autocomplete="current-password"
+                class="field-input"
+                placeholder="Digite sua senha (ex: 123 ou 321)"
+                required
+              />
+            </div>
+
+            <button type="submit" class="btn btn--primary btn--full tactile">
+              Entrar
+            </button>
+          </form>
+
+          <div id="member-login-feedback" class="inline-feedback inline-feedback--error" hidden></div>
+
+          <div id="member-chooser-box" hidden>
+            <div class="login-divider">quem está entrando agora?</div>
+            <div id="member-chooser-grid" class="profile-chooser-grid"></div>
+          </div>
+        </div>
+
+        <!-- Tela 2C: Cadastro via Convite de Miguel ou Sophia -->
+        <div id="entry-view-invite" class="entry-panel" hidden>
+          <div class="entry-panel__top">
+            <h1 class="entry-panel__title">Cadastro por Convite</h1>
+            <button
+              type="button"
+              id="btn-invite-back"
+              class="back-btn tactile"
+            >
+              ⬅️ Voltar
+            </button>
+          </div>
+
+          <form id="invite-signup-form">
+            <div class="field-group">
+              <label class="field-label" for="invite-code-input">Código do convite</label>
+              <input
+                id="invite-code-input"
+                type="text"
+                class="field-input"
+                placeholder="Ex: MIG-1234 ou SOP-5678"
+                required
+              />
+              <p class="field-hint" id="invite-origin-hint"></p>
+            </div>
+
+            <div class="field-group">
+              <label class="field-label" for="invite-username-input">Nome de usuário</label>
+              <input
+                id="invite-username-input"
+                type="text"
+                class="field-input"
+                placeholder="Ex: lucas"
+                required
+              />
+            </div>
+
+            <div class="field-group">
+              <label class="field-label" for="invite-displayname-input">Seu nome de exibição</label>
+              <input
+                id="invite-displayname-input"
+                type="text"
+                class="field-input"
+                placeholder="Como você quer aparecer no QG"
+                required
+              />
+            </div>
+
+            <div class="panel-grid panel-grid--two-col" style="gap: 12px;">
+              <div class="field-group">
+                <label class="field-label" for="invite-sex-select">Sexo</label>
+                <select id="invite-sex-select" class="field-select">
+                  <option value="Masculino">Masculino</option>
+                  <option value="Feminino">Feminino</option>
+                </select>
               </div>
-              <span class="action-card__arrow" aria-hidden="true">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M7 17 17 7" />
-                  <path d="M7 7h10v10" />
-                </svg>
-              </span>
-            </div>
-            <div class="action-card__body">
-              <h3 class="action-card__title">💬 Chat</h3>
-              <p class="action-card__desc">Conversar, mandar recados e figurinhas com a família</p>
-              <span class="action-card__domain">chat.qgdopapai.com.br</span>
-            </div>
-          </a>
 
-          <!-- Card: Jogos -->
-          <a
-            href="https://jogos.qgdopapai.com.br"
-            class="action-card action-card--jogos tactile"
-          >
-            <div class="action-card__bg" aria-hidden="true"></div>
-            <div class="action-card__top">
-              <div class="action-card__icon-box" aria-hidden="true">
-                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                  <line x1="6" x2="10" y1="11" y2="11" />
-                  <line x1="8" x2="8" y1="9" y2="13" />
-                  <line x1="15" x2="15.01" y1="12" y2="12" />
-                  <line x1="18" x2="18.01" y1="10" y2="10" />
-                  <path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59c-.006.052-.01.101-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258-.007-.05-.011-.1-.017-.151A4 4 0 0 0 17.32 5z" />
-                </svg>
+              <div class="field-group">
+                <label class="field-label" for="invite-password-input">Crie sua senha</label>
+                <input
+                  id="invite-password-input"
+                  type="text"
+                  class="field-input"
+                  placeholder="Ex: 789"
+                  required
+                />
               </div>
-              <span class="action-card__arrow" aria-hidden="true">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M7 17 17 7" />
-                  <path d="M7 7h10v10" />
-                </svg>
-              </span>
             </div>
-            <div class="action-card__body">
-              <h3 class="action-card__title">🎮 Jogos</h3>
-              <p class="action-card__desc">Desafios, minigames e placar da nossa turma</p>
-              <span class="action-card__domain">jogos.qgdopapai.com.br</span>
-            </div>
-          </a>
 
-          <!-- Card: Sala de Comando -->
-          <a
-            href="sala-de-comando.html"
-            class="action-card action-card--admin tactile"
-          >
-            <div class="action-card__bg" aria-hidden="true"></div>
-            <div class="action-card__top">
-              <div class="action-card__icon-box" aria-hidden="true">
-                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
-                </svg>
+            <button type="submit" class="btn btn--success btn--full tactile">
+              Enviar cadastro para aprovação
+            </button>
+          </form>
+
+          <div id="invite-signup-feedback" class="inline-feedback" hidden></div>
+        </div>
+
+        <!-- Tela 2D (Camada 1): Verificação de Senha Brawl Stars (4 caracteres) -->
+        <div id="entry-view-brawl-code" class="entry-panel" hidden>
+          <div class="entry-panel__top">
+            <h1 class="entry-panel__title">⭐ Brawl Stars</h1>
+            <button
+              type="button"
+              id="btn-brawl-code-back"
+              class="back-btn tactile"
+            >
+              ⬅️ Voltar
+            </button>
+          </div>
+
+          <p class="panel-card__subtitle" style="margin-bottom: 16px;">
+            Digite a senha de 4 caracteres (letras ou números) informada por quem convidou você.
+          </p>
+
+          <form id="brawl-code-form">
+            <div class="field-group">
+              <label class="field-label" for="brawl-code-input">Senha Brawl Stars (4 caracteres)</label>
+              <input
+                id="brawl-code-input"
+                type="text"
+                maxlength="4"
+                autocomplete="off"
+                autocapitalize="characters"
+                class="field-input brawl-code-input"
+                placeholder="2026"
+                required
+              />
+            </div>
+
+            <button type="submit" class="btn btn--amber btn--full tactile">
+              Confirmar
+            </button>
+          </form>
+
+          <div id="brawl-code-feedback" class="inline-feedback inline-feedback--error" hidden></div>
+        </div>
+
+        <!-- Tela 2E (Camada 2): Cadastro Rápido Brawl Stars -->
+        <div id="entry-view-brawl-signup" class="entry-panel" hidden>
+          <div class="entry-panel__top">
+            <h1 class="entry-panel__title">⭐ Cadastro Brawl Stars</h1>
+            <button
+              type="button"
+              id="btn-brawl-signup-back"
+              class="back-btn tactile"
+            >
+              ⬅️ Voltar
+            </button>
+          </div>
+
+          <p class="panel-card__subtitle" id="brawl-owner-hint" style="margin-bottom: 14px;">
+            Senha confirmada! Preencha seu cadastro rápido para entrar na fila de aprovação.
+          </p>
+
+          <form id="brawl-signup-form">
+            <div class="field-group">
+              <label class="field-label" for="brawl-name-input">Nome</label>
+              <input
+                id="brawl-name-input"
+                type="text"
+                class="field-input"
+                placeholder="Ex: Lucas Gamer"
+                required
+              />
+            </div>
+
+            <div class="field-group">
+              <label class="field-label" for="brawl-username-input">Usuário</label>
+              <input
+                id="brawl-username-input"
+                type="text"
+                class="field-input"
+                placeholder="Ex: lucasbrawl"
+                required
+              />
+            </div>
+
+            <div class="panel-grid panel-grid--two-col" style="gap: 12px;">
+              <div class="field-group">
+                <label class="field-label" for="brawl-password-input">Senha pessoal</label>
+                <input
+                  id="brawl-password-input"
+                  type="text"
+                  class="field-input"
+                  placeholder="Crie sua senha de entrada"
+                  required
+                />
               </div>
-              <span class="action-card__arrow" aria-hidden="true">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M5 12h14" />
-                  <path d="m12 5 7 7-7 7" />
-                </svg>
-              </span>
+
+              <div class="field-group">
+                <label class="field-label" for="brawl-sex-select">Sexo</label>
+                <select id="brawl-sex-select" class="field-select">
+                  <option value="Masculino">Masculino</option>
+                  <option value="Feminino">Feminino</option>
+                </select>
+              </div>
             </div>
-            <div class="action-card__body">
-              <h3 class="action-card__title">🛡️ Sala de Comando</h3>
-              <p class="action-card__desc">Perfis de Miguel, Sophia, permissões e Google Meet</p>
-              <span class="action-card__domain">Painel do Papai</span>
+
+            <div class="field-group">
+              <label class="field-label" for="brawl-inviter-select">Quem convidou você?</label>
+              <select id="brawl-inviter-select" class="field-select" required>
+                <option value="Ravenna">Ravenna</option>
+                <option value="Miguel">Miguel</option>
+                <option value="Eduardo">Eduardo</option>
+              </select>
             </div>
-          </a>
+
+            <button type="submit" class="btn btn--success btn--full tactile">
+              Enviar para aprovação
+            </button>
+          </form>
+
+          <div id="brawl-signup-feedback" class="inline-feedback" hidden></div>
         </div>
       </section>
 
-      <!-- 4. Rodapé Completo (Exclusivo da Home) -->
+      <!-- Rodapé Completo (Exclusivo da Home) -->
       <footer class="family-footer-card" aria-label="Espaço da família">
         <div class="family-photo-slot" id="home-family-photo-slot">
           <div class="family-photo-placeholder" id="home-family-photo-fallback">
             <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
             </svg>
-            <span>Espaço reservado para a foto oficial da família</span>
+            <span>Espaço para a foto da família</span>
           </div>
         </div>
 
         <div class="family-footer-content">
           <span class="family-seal" id="home-family-seal">Clã Unido &amp; Forte</span>
-          <h2 class="family-footer-title">Nosso cantinho seguro na internet</h2>
+          <h2 class="family-footer-title">Sempre pertinho de vocês</h2>
           <p class="family-footer-message" id="home-family-message">
             Este QG foi criado com muito amor pelo Papai para estarmos sempre pertinho — conversando, brincando e torcendo um pelo outro todos os dias.
           </p>
@@ -201,27 +390,29 @@
                 alt="Símbolo QG do Papai"
                 class="footer-logo-compact"
               />
-              <span>Feito com amor pelo Papai · qgdopapai.com.br</span>
+              <span>Feito com muito amor pelo Papai ❤️ · qgdopapai.com.br</span>
             </div>
-            <a href="validacao.html" class="version-link tactile" title="Abrir checklist de validação da Versão 1.0">
-              Versão: 1.0
+            <a href="validacao.html" class="version-link tactile" title="Abrir validação versao_v1.0">
+              versao_v1.0
             </a>
           </div>
         </div>
       </footer>
     </main>
 
-    <!-- Botão Flutuante Global "Versão 1.0" -->
+    <!-- Botão Flutuante Global "versao_v1.0" -->
     <a
       href="validacao.html"
       class="floating-version-btn tactile"
-      aria-label="Abrir checklist de validação da Versão 1.0"
+      aria-label="Abrir checklist de validação versao_v1.0"
     >
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M9 11l3 3L22 4" />
         <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
       </svg>
-      <span>Versão 1.0</span>
+      <span>versao_v1.0</span>
     </a>
+
+    <div id="toast-banner" class="toast-banner" role="status" aria-live="polite"></div>
   </body>
 </html>

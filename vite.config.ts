@@ -6,6 +6,7 @@ const ROOT_STATIC_FILES = [
   'style.css',
   'firebase-service.js',
   'app.js',
+  'upload.php',
   'logo-horizontal.png',
   'logo-vertical.png',
 ];
@@ -38,8 +39,12 @@ export default defineConfig(() => {
       rollupOptions: {
         input: {
           main: path.resolve(__dirname, 'index.html'),
-          salaDeComando: path.resolve(__dirname, 'sala-de-comando.html'),
+          lobby: path.resolve(__dirname, 'lobby.html'),
+          papai: path.resolve(__dirname, 'papai.html'),
+          miguel: path.resolve(__dirname, 'miguel.html'),
+          sophia: path.resolve(__dirname, 'sophia.html'),
           validacao: path.resolve(__dirname, 'validacao.html'),
+          salaDeComando: path.resolve(__dirname, 'sala-de-comando.html'),
         },
       },
     },
