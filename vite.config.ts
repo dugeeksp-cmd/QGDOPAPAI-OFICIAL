@@ -3,13 +3,7 @@ import path from 'path';
 import {defineConfig} from 'vite';
 
 const ROOT_STATIC_FILES = [
-  'style.css',
-  'firebase-config.js',
-  'firebase-service.js',
-  'app.js',
   'upload.php',
-  'logo-horizontal.png',
-  'logo-vertical.png',
 ];
 
 function copyDirRecursive(srcDir: string, destDir: string): void {
@@ -48,14 +42,23 @@ export default defineConfig(() => {
             }
           }
           copyDirRecursive(
-            path.resolve(__dirname, 'modulo-chat'),
-            path.resolve(distDir, 'modulo-chat'),
+            path.resolve(__dirname, 'assets'),
+            path.resolve(distDir, 'assets'),
+          );
+          copyDirRecursive(
+            path.resolve(__dirname, 'core'),
+            path.resolve(distDir, 'core'),
+          );
+          copyDirRecursive(
+            path.resolve(__dirname, 'modulos'),
+            path.resolve(distDir, 'modulos'),
           );
         },
       },
     ],
     build: {
       rollupOptions: {
+        external: (id: string) => /^https:\/\/www\.gstatic\.com\//.test(id),
         input: {
           main: path.resolve(__dirname, 'index.html'),
           lobby: path.resolve(__dirname, 'lobby.html'),
@@ -63,6 +66,7 @@ export default defineConfig(() => {
           miguel: path.resolve(__dirname, 'miguel.html'),
           sophia: path.resolve(__dirname, 'sophia.html'),
           chat: path.resolve(__dirname, 'chat.html'),
+          chatModule: path.resolve(__dirname, 'modulos/chat/chat.html'),
           validacao: path.resolve(__dirname, 'validacao.html'),
           salaDeComando: path.resolve(__dirname, 'sala-de-comando.html'),
         },

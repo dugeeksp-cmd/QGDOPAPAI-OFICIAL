@@ -1,8 +1,8 @@
 /**
- * QG do Papai — Controladores de Interface (versao_v1.4 · Vanilla JS)
+ * QG do Papai — Controladores de Interface do Hub Central (versao_v2.0 · Vanilla JS)
  *
- * Toda persistência do Hub passa por window.QGDataService (firebase-service.js),
- * enquanto o módulo de chat isolado usa ./modulo-chat/ e window.QGChatRepository.
+ * Toda persistência do Hub passa por window.QGDataService (core/js/firebase-service.js),
+ * enquanto o módulo de chat isolado usa ./modulos/chat/ e window.QGChatRepository.
  */
 
 (function (global) {
@@ -604,7 +604,7 @@
     let latestUser = null;
 
     function buildRoomUrl(room) {
-      return './modulo-chat/chat.html?room=' + encodeURIComponent(room.id);
+      return './modulos/chat/chat.html?room=' + encodeURIComponent(room.id);
     }
 
     function populateMembersGrid() {
@@ -1597,7 +1597,7 @@
 
       if (chatLink) {
         chatLink.hidden = !allowChat;
-        chatLink.href = './modulo-chat/chat.html';
+        chatLink.href = './modulos/chat/chat.html';
       }
       if (jogosLink) {
         jogosLink.hidden = !allowJogos;
@@ -2919,7 +2919,7 @@
         left.appendChild(meta);
 
         const openLink = document.createElement('a');
-        openLink.href = './modulo-chat/chat.html?room=' + encodeURIComponent(room.id);
+        openLink.href = './modulos/chat/chat.html?room=' + encodeURIComponent(room.id);
         openLink.className = 'btn btn--primary btn--sm tactile';
         openLink.textContent = 'Abrir chat';
 
@@ -3719,7 +3719,7 @@
 
       if (chatLink) {
         chatLink.hidden = perms.chat === false;
-        chatLink.href = './modulo-chat/chat.html';
+        chatLink.href = './modulos/chat/chat.html';
       }
       if (jogosLink) {
         jogosLink.hidden = perms.jogos === false;
@@ -3805,7 +3805,7 @@
   }
 
   // =========================================================================
-  // 4. Módulo de Chat Isolado em ./modulo-chat/ (chat.html + chat.js)
+  // 4. Módulo de Chat Isolado em ./modulos/chat/ (chat.html + js/chat.js)
   // =========================================================================
 
 
@@ -3819,17 +3819,18 @@
     const countPendingEl = document.getElementById('qa-count-pending');
     const previewEl = document.getElementById('qa-log-preview');
     const copyBtn = document.getElementById('qa-copy-log-btn');
+    const saveTxtBtn = document.getElementById('qa-save-txt-btn');
     const resetBtn = document.getElementById('qa-reset-btn');
 
     let itemsCache = [];
-    const openLayers = new Set(['modulo_1', 'modulo_2', 'modulo_3']);
+    const openLayers = new Set(['modulo_1', 'modulo_2', 'modulo_3', 'modulo_4']);
     let confirmResetArmed = false;
 
     function buildErrorPrompt(items) {
       const broken = (items || []).filter(function (i) { return i.status === 'error'; });
       if (broken.length === 0) return '';
       const lines = [
-        'LOG DE CORREÇÕES — QG DO PAPAI (versao_v1.4)',
+        'LOG DE CORREÇÕES — QG DO PAPAI (versao_v2.0)',
         'Por favor, corrija os itens marcados com problema na validação:',
         '',
       ];
@@ -3840,9 +3841,28 @@
             ? 'Módulo 1.0'
             : item.moduleGroup === 'modulo_3'
             ? 'Módulo 3.0'
+            : item.moduleGroup === 'modulo_4'
+            ? 'Versão 2.0'
             : 'Módulo 2.0 · ' + (item.subversion || '2.0');
         lines.push(idx + 1 + '. [' + modLabel + '] ' + item.title);
         lines.push('   - Erro: ' + note);
+      });
+      return lines.join('\n');
+    }
+
+    function buildFullTxtLog(items) {
+      const errorText = buildErrorPrompt(items);
+      if (errorText) return errorText;
+      const lines = [
+        'RELATÓRIO DE VALIDAÇÃO — QG DO PAPAI (versao_v2.0)',
+        'Data: ' + new Date().toLocaleString('pt-BR'),
+        'Modo de dados: ' + (service.isFirestoreActive && service.isFirestoreActive() ? 'Firebase Firestore (qgdopapai-com-br) + Cache Local' : 'LocalStorage'),
+        '',
+      ];
+      (items || []).forEach(function (item, idx) {
+        const statusLabel = item.status === 'ok' ? 'OK' : item.status === 'error' ? 'PROBLEMA' : 'PENDENTE';
+        lines.push((idx + 1) + '. [' + statusLabel + '] ' + item.title);
+        if (item.note) lines.push('   Obs: ' + item.note);
       });
       return lines.join('\n');
     }
@@ -3876,12 +3896,17 @@
         },
         modulo_3: {
           title: 'Módulo 3.0 — Chat Isolado, Firebase & Deploy FTP',
-          subtitle: 'Deploy FTP automático, pasta ./modulo-chat/ isolada, Firebase em tempo real e Galeria',
-          note: 'Build versao_v1.4: GitHub Pages ficou pendente/deixado para depois; foco atualizado para deploy automático direto via FTP no domínio oficial (qgdopapai.com.br) a cada commit na branch main. Estrutura e rotas 100% relativas revisadas, módulo de chat isolado em ./modulo-chat/, configuração em ./firebase-config.js, histórico de 6h em chat_historico e moderação da Galeria.',
+          subtitle: 'Deploy FTP automático, chat isolado, Firebase em tempo real e Galeria',
+          note: 'Histórico v1.4: GitHub Pages ficou pendente/deixado para depois; deploy automático via FTP configurado para o domínio oficial (qgdopapai.com.br) na branch main.',
+        },
+        modulo_4: {
+          title: 'Versão 2.0 — Hub Central, Módulos, Firebase Real & Logs',
+          subtitle: 'Separação core/ + modulos/, conexão Firebase qgdopapai-com-br e logs em assets/logs/',
+          note: 'Build versao_v2.0: Hub Central organizado em core/ e assets/, módulo ativo isolado em modulos/chat/ com base pronta para financeiro, tarefas, licao-de-casa e jogos, conexão real com Firestore (SDK v13.4.0 · qgdopapai-com-br) e salvamento de logs .txt via core/php/salvar-log.php.',
         },
       };
 
-      const order = ['modulo_1', 'modulo_2', 'modulo_3'];
+      const order = ['modulo_1', 'modulo_2', 'modulo_3', 'modulo_4'];
       const grouped = new Map();
       order.forEach(function (m) { grouped.set(m, []); });
       itemsCache.forEach(function (item) {
@@ -3890,6 +3915,8 @@
             ? 'modulo_1'
             : item.moduleGroup === 'modulo_3'
             ? 'modulo_3'
+            : item.moduleGroup === 'modulo_4'
+            ? 'modulo_4'
             : 'modulo_2';
         grouped.get(mg).push(item);
       });
@@ -4070,7 +4097,7 @@
         const logs = await service.getValidationLogs();
         const compiled = buildErrorPrompt(logs);
         if (!compiled) {
-          showToast('Nenhum item marcado com problema! Tudo certo na versao_v1.4.', 'success');
+          showToast('Nenhum item marcado com problema! Tudo certo na versao_v2.0.', 'success');
           return;
         }
         if (previewEl) previewEl.value = compiled;
@@ -4081,6 +4108,47 @@
             : 'Log gerado acima — selecione e copie manualmente.',
           ok ? 'success' : 'error'
         );
+      });
+    }
+
+    if (saveTxtBtn) {
+      saveTxtBtn.addEventListener('click', async function () {
+        const logs = await service.getValidationLogs();
+        const content = buildFullTxtLog(logs);
+        try {
+          const res = await fetch('core/php/salvar-log.php', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Requested-With': 'XMLHttpRequest',
+            },
+            body: JSON.stringify({
+              version: 'versao_v2.0',
+              content: content,
+            }),
+          });
+          const ct = res.headers.get('content-type') || '';
+          if (res.ok && ct.indexOf('application/json') !== -1) {
+            const data = await res.json();
+            if (data && data.ok) {
+              showToast('Log salvo no servidor em ' + (data.url || './assets/logs/'), 'success');
+              return;
+            }
+          }
+        } catch (err) {
+          // Segue para download local .txt
+        }
+
+        const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'log_versao_v2.0.txt';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+        showToast('Arquivo log_versao_v2.0.txt baixado localmente.', 'success');
       });
     }
 

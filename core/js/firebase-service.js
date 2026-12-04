@@ -1,8 +1,9 @@
 /**
- * QG do Papai — Camada de Serviço Local (Build versao_v1.4)
+ * QG do Papai — Camada de Serviço do Hub Central (Build versao_v2.0)
  *
- * Persistência local imediata no navegador via localStorage para simulação
- * completa de usuários, chat, figurinhas, salas e galeria.
+ * Sincronização em tempo real com Firebase Firestore (projeto qgdopapai-com-br)
+ * via window.QGFirestoreBridge, com cache imediato e fallback offline em localStorage.
+ * Nunca grava mídia pesada/Base64 no Firestore (apenas URLs relativas e metadados).
  */
 
 (function (global) {
@@ -24,7 +25,7 @@
     CUSTOM_COLLECTION_PREFIX: 'qgdopapai_v2_col_',
   };
 
-  const BUILD_VERSION = 'versao_v1.4';
+  const BUILD_VERSION = 'versao_v2.0';
   const SESSION_UID_KEY = 'qgdopapai_v2_session_uid';
   const PRESENCE_TTL_MS = 60000;
   const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
@@ -277,7 +278,7 @@
     {
       id: 'alerta_boas_vindas',
       fromUser: 'Sistema QG',
-      message: 'Build versao_v1.4 ativa! Deploy FTP automático no domínio oficial, Módulo de Chat isolado e Firebase configurado.',
+      message: 'Build versao_v2.0 ativa! Hub Central e Módulos separados, Firebase Firestore conectado (qgdopapai-com-br) e caminhos 100% relativos.',
       type: 'info',
       read: false,
       createdAt: new Date().toISOString(),
@@ -288,6 +289,7 @@
   // - modulo_1: Módulo 1.0 — Layout, Design & Identidade Visual
   // - modulo_2: Módulo 2.0 — Usuários, Patentes & Permissões (inclui itens 2.0, 2.1, 2.2, 2.3 e 2.4)
   // - modulo_3: Módulo 3.0 — Chat Isolado, Firebase & Deploy FTP
+  // - modulo_4: Versão 2.0 — Arquitetura Modular (Hub/Módulos), Firebase Real & Logs
   const DEFAULT_VALIDATION_ITEMS = [
     // --- MÓDULO 1.0 — Layout, Design & Identidade Visual ---
     {
@@ -562,7 +564,7 @@
       id: 'v3_0_chat_isolation',
       moduleGroup: 'modulo_3',
       subversion: '3.0',
-      title: '[3.0] Pasta ./modulo-chat/ isolada com permissões independentes e caminhos relativos',
+      title: '[3.0] Módulo de Chat isolado (./modulos/chat/) com permissões independentes',
       description: 'Arquivos do chat isolados com aviso de proteção, contrato de sessão simples (sem depender de patentes) e links 100% relativos.',
       status: 'pending',
       note: '',
@@ -571,7 +573,7 @@
       id: 'v3_0_firebase_config',
       moduleGroup: 'modulo_3',
       subversion: '3.0',
-      title: '[3.0] Conexão Firebase via ./firebase-config.js em tempo real nas coleções exclusivas',
+      title: '[3.0] Conexão Firebase via core/js/firebase-config.js em tempo real nas coleções exclusivas',
       description: 'Sincroniza chat_salas, chat_mensagens, chat_historico, chat_midias_meta e chat_figurinhas com fallback local automático.',
       status: 'pending',
       note: '',
@@ -600,6 +602,35 @@
       subversion: '3.0',
       title: '[3.0] Galeria em 3 blocos e moderação na Galeria do Admin (Ocultar / Excluir)',
       description: 'Mídias preservadas após expiração de 6h e controle do Admin para ocultar apenas para um usuário ou excluir definitivamente.',
+      status: 'pending',
+      note: '',
+    },
+
+    // --- VERSÃO 2.0 — Arquitetura Modular (Hub/Módulos), Firebase Real & Logs ---
+    {
+      id: 'v2_0_hub_modulos_structure',
+      moduleGroup: 'modulo_4',
+      subversion: '2.0',
+      title: '[2.0] Separação clara entre Hub Central (core/, assets/) e Módulos (modulos/)',
+      description: 'Páginas raiz limpas, recursos em assets/imagens/ e assets/logs/, núcleo em core/, chat ativo em modulos/chat/ e pastas base dos módulos futuros.',
+      status: 'pending',
+      note: '',
+    },
+    {
+      id: 'v2_0_firebase_real_connection',
+      moduleGroup: 'modulo_4',
+      subversion: '2.0',
+      title: '[2.0] Conexão real com Firebase Firestore (projeto qgdopapai-com-br) e zero mídia pesada',
+      description: 'SDK Modular v13.4.0 configurado em core/js/firebase-config.js sincronizando usuários, config, presença, convites, alertas e chat em tempo real.',
+      status: 'pending',
+      note: '',
+    },
+    {
+      id: 'v2_0_relative_paths_and_logs',
+      moduleGroup: 'modulo_4',
+      subversion: '2.0',
+      title: '[2.0] Caminhos 100% relativos, versao_v2.0 e salvamento de log .txt (salvar-log.php)',
+      description: 'Navegação relativa sem barra inicial absoluta, indicador versao_v2.0 em todas as telas e exportação/gravação de log em assets/logs/.',
       status: 'pending',
       note: '',
     },
@@ -751,9 +782,225 @@
     });
   }
 
+  function getFirestoreBridge() {
+    return global.QGFirestoreBridge || null;
+  }
+
+  function sanitizeForFirestore(value) {
+    if (value === null || value === undefined) return value;
+    if (typeof value === 'string') {
+      if (value.indexOf('data:') === 0 && value.length > 256) {
+        return '';
+      }
+      return value;
+    }
+    if (Array.isArray(value)) {
+      return value.map(sanitizeForFirestore);
+    }
+    if (typeof value === 'object') {
+      const out = {};
+      Object.keys(value).forEach(function (k) {
+        const v = value[k];
+        if (v !== undefined) {
+          out[k] = sanitizeForFirestore(v);
+        }
+      });
+      return out;
+    }
+    return value;
+  }
+
+  function syncDocToFirestore(collectionName, docId, data) {
+    const db = getFirestoreBridge();
+    if (!db || !docId) return;
+    try {
+      const clean = sanitizeForFirestore(data);
+      db.collection(collectionName)
+        .doc(String(docId))
+        .set(clean, { merge: true })
+        .catch(function (err) {
+          console.warn('[QGDataService] Aviso Firestore (' + collectionName + '/' + docId + '):', err);
+        });
+    } catch (err) {
+      console.warn('[QGDataService] Erro ao preparar gravação no Firestore:', err);
+    }
+  }
+
+  function deleteDocFromFirestore(collectionName, docId) {
+    const db = getFirestoreBridge();
+    if (!db || !docId) return;
+    try {
+      db.collection(collectionName)
+        .doc(String(docId))
+        .delete()
+        .catch(function (err) {
+          console.warn('[QGDataService] Aviso ao excluir no Firestore (' + collectionName + '/' + docId + '):', err);
+        });
+    } catch (err) {
+      console.warn('[QGDataService] Erro ao excluir no Firestore:', err);
+    }
+  }
+
+  let hubFirestoreStarted = false;
+
+  function mergeValidationWithDefaults(savedList) {
+    const saved = Array.isArray(savedList) ? savedList : [];
+    const byId = new Map(saved.map(function (item) { return [item.id, item]; }));
+    return DEFAULT_VALIDATION_ITEMS.map(function (def) {
+      const existing = byId.get(def.id);
+      if (!existing) return clone(def);
+      return Object.assign({}, def, {
+        status: existing.status || def.status,
+        note: typeof existing.note === 'string' ? existing.note : def.note,
+        updatedAt: existing.updatedAt,
+      });
+    });
+  }
+
+  async function seedHubFirestoreIfEmpty(db) {
+    try {
+      const usersSnap = await db.collection(FIRESTORE_COLLECTIONS.USERS).limit(1).get();
+      if (usersSnap.empty) {
+        const localUsers = safeRead(STORAGE_KEYS.USERS, DEFAULT_USERS);
+        const seedUsers = Array.isArray(localUsers) && localUsers.length > 0 ? localUsers : DEFAULT_USERS;
+        await Promise.all(
+          seedUsers.map(function (u) {
+            return db.collection(FIRESTORE_COLLECTIONS.USERS).doc(u.id).set(sanitizeForFirestore(u), { merge: true });
+          })
+        );
+      }
+
+      const configDoc = await db.collection(FIRESTORE_COLLECTIONS.CONFIG).doc('global').get();
+      if (!configDoc.exists) {
+        const localCfg = safeRead(STORAGE_KEYS.CONFIG, DEFAULT_CONFIG);
+        await db.collection(FIRESTORE_COLLECTIONS.CONFIG).doc('global').set(
+          sanitizeForFirestore(Object.assign({}, DEFAULT_CONFIG, localCfg, { version: BUILD_VERSION })),
+          { merge: true }
+        );
+      }
+    } catch (err) {
+      console.warn('[QGDataService] Aviso ao inicializar coleções do Hub no Firestore:', err);
+    }
+  }
+
+  function bindHubFirestoreSnapshots() {
+    if (hubFirestoreStarted) return;
+    const db = getFirestoreBridge();
+    if (!db) return;
+    hubFirestoreStarted = true;
+    QGDataService.mode = 'firestore+localStorage';
+
+    seedHubFirestoreIfEmpty(db);
+
+    db.collection(FIRESTORE_COLLECTIONS.CONFIG).doc('global').onSnapshot(
+      function (docSnap) {
+        if (!docSnap.exists) return;
+        const data = Object.assign({}, DEFAULT_CONFIG, docSnap.data(), { version: BUILD_VERSION });
+        safeWrite(STORAGE_KEYS.CONFIG, data);
+        notify(FIRESTORE_COLLECTIONS.CONFIG, data);
+      },
+      function (err) {
+        console.warn('[QGDataService] Snapshot qg_config:', err);
+      }
+    );
+
+    db.collection(FIRESTORE_COLLECTIONS.USERS).onSnapshot(
+      function (snap) {
+        const list = [];
+        snap.forEach(function (d) {
+          list.push(normalizeUser(Object.assign({ id: d.id }, d.data())));
+        });
+        if (list.length > 0) {
+          safeWrite(STORAGE_KEYS.USERS, list);
+          notify(FIRESTORE_COLLECTIONS.USERS, list);
+        }
+      },
+      function (err) {
+        console.warn('[QGDataService] Snapshot usuarios:', err);
+      }
+    );
+
+    db.collection(FIRESTORE_COLLECTIONS.DEFAULT_GALLERY).onSnapshot(
+      function (snap) {
+        const list = [];
+        snap.forEach(function (d) {
+          list.push(Object.assign({ id: d.id }, d.data()));
+        });
+        safeWrite(STORAGE_KEYS.DEFAULT_GALLERY, list);
+        notify(FIRESTORE_COLLECTIONS.DEFAULT_GALLERY, list);
+      },
+      function (err) {
+        console.warn('[QGDataService] Snapshot galeria_padrao:', err);
+      }
+    );
+
+    db.collection(FIRESTORE_COLLECTIONS.ALERTS).onSnapshot(
+      function (snap) {
+        const list = [];
+        snap.forEach(function (d) {
+          list.push(Object.assign({ id: d.id }, d.data()));
+        });
+        if (list.length > 0) {
+          safeWrite(STORAGE_KEYS.ALERTS, list);
+          notify(FIRESTORE_COLLECTIONS.ALERTS, list);
+        }
+      },
+      function (err) {
+        console.warn('[QGDataService] Snapshot alertas_qg:', err);
+      }
+    );
+
+    db.collection(FIRESTORE_COLLECTIONS.PRESENCE).onSnapshot(
+      function (snap) {
+        const list = [];
+        snap.forEach(function (d) {
+          list.push(Object.assign({ userId: d.id }, d.data()));
+        });
+        const pruned = prunePresence(list);
+        safeWrite(STORAGE_KEYS.PRESENCE, pruned);
+        notify(FIRESTORE_COLLECTIONS.PRESENCE, pruned);
+      },
+      function (err) {
+        console.warn('[QGDataService] Snapshot presenca_online:', err);
+      }
+    );
+
+    db.collection(FIRESTORE_COLLECTIONS.INVITES).onSnapshot(
+      function (snap) {
+        const list = [];
+        snap.forEach(function (d) {
+          list.push(Object.assign({ id: d.id }, d.data()));
+        });
+        safeWrite(STORAGE_KEYS.INVITES, list);
+        notify(FIRESTORE_COLLECTIONS.INVITES, list);
+      },
+      function (err) {
+        console.warn('[QGDataService] Snapshot convites:', err);
+      }
+    );
+
+    db.collection(FIRESTORE_COLLECTIONS.VALIDATION_LOGS).onSnapshot(
+      function (snap) {
+        const remoteList = [];
+        snap.forEach(function (d) {
+          remoteList.push(Object.assign({ id: d.id }, d.data()));
+        });
+        if (remoteList.length > 0) {
+          const merged = mergeValidationWithDefaults(remoteList);
+          safeWrite(STORAGE_KEYS.VALIDATION, merged);
+          notify(FIRESTORE_COLLECTIONS.VALIDATION_LOGS, merged);
+        }
+      },
+      function (err) {
+        console.warn('[QGDataService] Snapshot logs_validacao:', err);
+      }
+    );
+  }
+
   ensureSeedData();
 
   if (typeof global.addEventListener === 'function') {
+    global.addEventListener('qg:firebase-ready', bindHubFirestoreSnapshots);
     global.addEventListener('storage', function (event) {
       if (event.key === STORAGE_KEYS.CONFIG) {
         notify(FIRESTORE_COLLECTIONS.CONFIG, safeRead(STORAGE_KEYS.CONFIG, DEFAULT_CONFIG));
@@ -782,19 +1029,23 @@
   }
 
   const QGDataService = {
-    mode: 'localStorage',
+    mode: getFirestoreBridge() ? 'firestore+localStorage' : 'localStorage',
     buildVersion: BUILD_VERSION,
     collections: FIRESTORE_COLLECTIONS,
     ranks: RANKS,
     permissionsCatalog: PERMISSIONS_CATALOG,
     getDefaultPermissionsForRank: getDefaultPermissionsForRank,
+    isFirestoreActive: function () {
+      return Boolean(getFirestoreBridge());
+    },
 
     // =========================================================================
-    // Repositório Local Genérico (localStorage)
+    // Repositório Unificado (Firestore em tempo real + cache localStorage)
     // =========================================================================
 
     async getItems(collectionName) {
       ensureSeedData();
+      bindHubFirestoreSnapshots();
       const key = resolveKey(collectionName);
       if (collectionName === FIRESTORE_COLLECTIONS.USERS) {
         return safeRead(key, DEFAULT_USERS).map(normalizeUser);
@@ -807,7 +1058,7 @@
       if (collectionName === FIRESTORE_COLLECTIONS.CHAT_MESSAGES) return safeRead(key, []);
       if (collectionName === FIRESTORE_COLLECTIONS.STICKERS) return safeRead(key, DEFAULT_STICKERS);
       if (collectionName === FIRESTORE_COLLECTIONS.MEDIA_LIBRARY) return safeRead(key, []);
-      if (collectionName === FIRESTORE_COLLECTIONS.VALIDATION_LOGS) return safeRead(key, DEFAULT_VALIDATION_ITEMS);
+      if (collectionName === FIRESTORE_COLLECTIONS.VALIDATION_LOGS) return mergeValidationWithDefaults(safeRead(key, DEFAULT_VALIDATION_ITEMS));
       const data = safeRead(key, []);
       return Array.isArray(data) ? data : [data];
     },
@@ -823,6 +1074,7 @@
       items.push(created);
       safeWrite(resolveKey(collectionName), items);
       notify(collectionName, items);
+      syncDocToFirestore(collectionName, created.id, created);
       return clone(created);
     },
 
@@ -838,6 +1090,7 @@
       });
       safeWrite(resolveKey(collectionName), items);
       notify(collectionName, items);
+      syncDocToFirestore(collectionName, items[idx].id, items[idx]);
       return clone(items[idx]);
     },
 
@@ -846,6 +1099,7 @@
       const filtered = items.filter(function (entry) { return entry.id !== id; });
       safeWrite(resolveKey(collectionName), filtered);
       notify(collectionName, filtered);
+      deleteDocFromFirestore(collectionName, id);
       return true;
     },
 
@@ -907,7 +1161,7 @@
       const active = prunePresence(safeRead(STORAGE_KEYS.PRESENCE, [])).filter(function (p) {
         return p.userId !== user.id;
       });
-      active.push({
+      const entry = {
         userId: user.id,
         profileKind: user.profileKind || 'outro',
         displayName: user.displayName || user.username,
@@ -915,9 +1169,11 @@
         sex: user.sex || 'Masculino',
         avatarUrl: user.avatarUrl || '',
         lastSeenTs: Date.now(),
-      });
+      };
+      active.push(entry);
       safeWrite(STORAGE_KEYS.PRESENCE, active);
       notify(FIRESTORE_COLLECTIONS.PRESENCE, active);
+      syncDocToFirestore(FIRESTORE_COLLECTIONS.PRESENCE, user.id, entry);
       return clone(active);
     },
 
@@ -928,6 +1184,7 @@
       });
       safeWrite(STORAGE_KEYS.PRESENCE, active);
       notify(FIRESTORE_COLLECTIONS.PRESENCE, active);
+      deleteDocFromFirestore(FIRESTORE_COLLECTIONS.PRESENCE, userId);
       return clone(active);
     },
 
@@ -941,6 +1198,7 @@
 
     async getGlobalConfig() {
       ensureSeedData();
+      bindHubFirestoreSnapshots();
       const saved = safeRead(STORAGE_KEYS.CONFIG, DEFAULT_CONFIG);
       const merged = Object.assign({}, DEFAULT_CONFIG, saved, {
         version: BUILD_VERSION,
@@ -959,6 +1217,7 @@
       });
       safeWrite(STORAGE_KEYS.CONFIG, next);
       notify(FIRESTORE_COLLECTIONS.CONFIG, next);
+      syncDocToFirestore(FIRESTORE_COLLECTIONS.CONFIG, 'global', next);
       return clone(next);
     },
 
@@ -1970,17 +2229,9 @@
 
     async getValidationLogs() {
       ensureSeedData();
+      bindHubFirestoreSnapshots();
       const saved = safeRead(STORAGE_KEYS.VALIDATION, DEFAULT_VALIDATION_ITEMS);
-      const byId = new Map(saved.map(function (item) { return [item.id, item]; }));
-      return DEFAULT_VALIDATION_ITEMS.map(function (def) {
-        const existing = byId.get(def.id);
-        if (!existing) return clone(def);
-        return Object.assign({}, def, {
-          status: existing.status || def.status,
-          note: typeof existing.note === 'string' ? existing.note : def.note,
-          updatedAt: existing.updatedAt,
-        });
-      });
+      return mergeValidationWithDefaults(saved);
     },
 
     async saveValidationItem(itemId, status, note) {
@@ -1994,6 +2245,7 @@
       });
       safeWrite(STORAGE_KEYS.VALIDATION, items);
       notify(FIRESTORE_COLLECTIONS.VALIDATION_LOGS, items);
+      syncDocToFirestore(FIRESTORE_COLLECTIONS.VALIDATION_LOGS, items[idx].id, items[idx]);
       return clone(items[idx]);
     },
 
@@ -2001,6 +2253,9 @@
       const fresh = clone(DEFAULT_VALIDATION_ITEMS);
       safeWrite(STORAGE_KEYS.VALIDATION, fresh);
       notify(FIRESTORE_COLLECTIONS.VALIDATION_LOGS, fresh);
+      fresh.forEach(function (item) {
+        syncDocToFirestore(FIRESTORE_COLLECTIONS.VALIDATION_LOGS, item.id, item);
+      });
       return fresh;
     },
   };

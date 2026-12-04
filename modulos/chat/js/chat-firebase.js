@@ -1,13 +1,13 @@
 // MÓDULO DE CHAT ISOLADO — NÃO ALTERAR EM PROMPTS DE OUTRAS ÁREAS DO HUB SEM AUTORIZAÇÃO EXPRESSA
 
 /**
- * Repositório em Tempo Real do Módulo de Chat (Firestore + Fallback Local).
+ * Repositório em Tempo Real do Módulo de Chat (./modulos/chat/chat.html).
  *
- * - Lê as credenciais centralizadas em ./firebase-config.js (window.QGFirebaseConfig).
+ * - Conecta via window.QGFirestoreBridge (../../core/js/firebase-config.js · SDK v13.4.0).
  * - Utiliza exclusivamente coleções isoladas do chat:
  *   chat_salas, chat_mensagens, chat_historico, chat_midias_meta, chat_figurinhas.
  * - Nunca grava arquivos binários ou Base64 pesado no Firestore (apenas URLs e metadados).
- * - Quando o Firebase ainda não estiver configurado, funciona 100% em localStorage.
+ * - Quando offline ou sem permissão remota, funciona 100% em localStorage.
  */
 
 (function (global) {
@@ -225,20 +225,13 @@
 
   function initFirestoreIfReady() {
     if (firestoreInitialized) return firestoreDb;
-    const cfg = global.QGFirebaseConfig;
-    if (!cfg || typeof cfg.isConfigured !== 'function' || !cfg.isConfigured()) {
-      return null;
-    }
-    if (!global.firebase || typeof global.firebase.firestore !== 'function') {
+    const bridge = global.QGFirestoreBridge;
+    if (!bridge) {
       return null;
     }
 
     try {
-      const app =
-        global.firebase.apps && global.firebase.apps.length > 0
-          ? global.firebase.app()
-          : global.firebase.initializeApp(cfg.credentials);
-      firestoreDb = app.firestore();
+      firestoreDb = bridge;
       firestoreInitialized = true;
       seedFirestoreDefaultsIfEmpty(firestoreDb);
       bindFirestoreSnapshots(firestoreDb);
@@ -246,6 +239,14 @@
     } catch (err) {
       console.warn('[QGChatRepository] Falha ao iniciar Firestore, mantendo modo local:', err);
       return null;
+    }
+  }
+
+  async function safeFirestoreWrite(fn, label) {
+    try {
+      await fn();
+    } catch (err) {
+      console.warn('[QGChatRepository] Aviso ao sincronizar ' + (label || 'Firestore') + ' (modo local mantido):', err);
     }
   }
 
@@ -278,54 +279,79 @@
     firestoreSnapshotsBound = true;
     const cols = getCollectionNames();
 
-    db.collection(cols.rooms).onSnapshot(function (snap) {
-      const list = [];
-      snap.forEach(function (doc) {
-        list.push(Object.assign({ id: doc.id }, doc.data()));
-      });
-      const merged = mergeFixedRooms(list);
-      safeWrite(LOCAL_KEYS.ROOMS, merged);
-      notify('rooms', merged);
-    });
-
-    db.collection(cols.messages)
-      .orderBy('createdAt', 'asc')
-      .onSnapshot(function (snap) {
+    db.collection(cols.rooms).onSnapshot(
+      function (snap) {
         const list = [];
         snap.forEach(function (doc) {
           list.push(Object.assign({ id: doc.id }, doc.data()));
         });
-        safeWrite(LOCAL_KEYS.MESSAGES, list);
-        notify('messages', list);
-      });
+        const merged = mergeFixedRooms(list);
+        safeWrite(LOCAL_KEYS.ROOMS, merged);
+        notify('rooms', merged);
+      },
+      function (err) {
+        console.warn('[QGChatRepository] Snapshot chat_salas:', err);
+      }
+    );
 
-    db.collection(cols.history).onSnapshot(function (snap) {
-      const list = [];
-      snap.forEach(function (doc) {
-        list.push(Object.assign({ id: doc.id }, doc.data()));
-      });
-      safeWrite(LOCAL_KEYS.HISTORY, list);
-      notify('history', list);
-    });
+    db.collection(cols.messages)
+      .orderBy('createdAt', 'asc')
+      .onSnapshot(
+        function (snap) {
+          const list = [];
+          snap.forEach(function (doc) {
+            list.push(Object.assign({ id: doc.id }, doc.data()));
+          });
+          safeWrite(LOCAL_KEYS.MESSAGES, list);
+          notify('messages', list);
+        },
+        function (err) {
+          console.warn('[QGChatRepository] Snapshot chat_mensagens:', err);
+        }
+      );
 
-    db.collection(cols.mediaMeta).onSnapshot(function (snap) {
-      const list = [];
-      snap.forEach(function (doc) {
-        list.push(Object.assign({ id: doc.id }, doc.data()));
-      });
-      safeWrite(LOCAL_KEYS.MEDIA_META, list);
-      notify('mediaMeta', list);
-    });
+    db.collection(cols.history).onSnapshot(
+      function (snap) {
+        const list = [];
+        snap.forEach(function (doc) {
+          list.push(Object.assign({ id: doc.id }, doc.data()));
+        });
+        safeWrite(LOCAL_KEYS.HISTORY, list);
+        notify('history', list);
+      },
+      function (err) {
+        console.warn('[QGChatRepository] Snapshot chat_historico:', err);
+      }
+    );
 
-    db.collection(cols.stickers).onSnapshot(function (snap) {
-      const list = [];
-      snap.forEach(function (doc) {
-        list.push(Object.assign({ id: doc.id }, doc.data()));
-      });
-      const finalStickers = list.length > 0 ? list : clone(DEFAULT_STICKERS);
-      safeWrite(LOCAL_KEYS.STICKERS, finalStickers);
-      notify('stickers', finalStickers);
-    });
+    db.collection(cols.mediaMeta).onSnapshot(
+      function (snap) {
+        const list = [];
+        snap.forEach(function (doc) {
+          list.push(Object.assign({ id: doc.id }, doc.data()));
+        });
+        safeWrite(LOCAL_KEYS.MEDIA_META, list);
+        notify('mediaMeta', list);
+      },
+      function (err) {
+        console.warn('[QGChatRepository] Snapshot chat_midias_meta:', err);
+      }
+    );
+
+    db.collection(cols.stickers).onSnapshot(
+      function (snap) {
+        const list = [];
+        snap.forEach(function (doc) {
+          list.push(Object.assign({ id: doc.id }, doc.data()));
+        });
+        const finalStickers = list.length > 0 ? list : clone(DEFAULT_STICKERS);
+        safeWrite(LOCAL_KEYS.STICKERS, finalStickers);
+        notify('stickers', finalStickers);
+      },
+      function (err) {
+        console.warn('[QGChatRepository] Snapshot chat_figurinhas:', err);
+      }
+    );
   }
 
   function savePreviewCache(urlKey, dataUrl) {
@@ -336,6 +362,9 @@
 
   function resolveUploadEndpoint() {
     const path = String((global.location && global.location.pathname) || '');
+    if (path.indexOf('/modulos/chat/') !== -1) {
+      return '../../upload.php';
+    }
     if (path.indexOf('/modulo-chat/') !== -1) {
       return '../upload.php';
     }
@@ -387,6 +416,9 @@
   }
 
   if (typeof global.addEventListener === 'function') {
+    global.addEventListener('qg:firebase-ready', function () {
+      initFirestoreIfReady();
+    });
     global.addEventListener('storage', function (event) {
       if (event.key === LOCAL_KEYS.ROOMS) {
         notify('rooms', mergeFixedRooms(safeRead(LOCAL_KEYS.ROOMS, DEFAULT_CHAT_ROOMS)));
@@ -479,8 +511,12 @@
           else historyList[existingIdx] = archiveEntry;
 
           if (db) {
-            await db.collection(cols.rooms).doc(expRoom.id).set(expRoom, { merge: true });
-            await db.collection(cols.history).doc(archiveEntry.id).set(archiveEntry, { merge: true });
+            await safeFirestoreWrite(function () {
+              return Promise.all([
+                db.collection(cols.rooms).doc(expRoom.id).set(expRoom, { merge: true }),
+                db.collection(cols.history).doc(archiveEntry.id).set(archiveEntry, { merge: true }),
+              ]);
+            }, 'expirar sala');
           }
         }
 
@@ -572,7 +608,9 @@
 
       const db = initFirestoreIfReady();
       if (db) {
-        await db.collection(getCollectionNames().rooms).doc(newRoom.id).set(newRoom);
+        await safeFirestoreWrite(function () {
+          return db.collection(getCollectionNames().rooms).doc(newRoom.id).set(newRoom);
+        }, 'criar sala');
       }
       return clone(newRoom);
     },
@@ -590,7 +628,9 @@
 
       const db = initFirestoreIfReady();
       if (db) {
-        await db.collection(getCollectionNames().rooms).doc(roomId).set(rooms[idx], { merge: true });
+        await safeFirestoreWrite(function () {
+          return db.collection(getCollectionNames().rooms).doc(roomId).set(rooms[idx], { merge: true });
+        }, 'atualizar sala');
       }
       return clone(rooms[idx]);
     },
@@ -607,7 +647,9 @@
 
       const db = initFirestoreIfReady();
       if (db) {
-        await db.collection(getCollectionNames().rooms).doc(roomId).delete();
+        await safeFirestoreWrite(function () {
+          return db.collection(getCollectionNames().rooms).doc(roomId).delete();
+        }, 'excluir sala');
       }
       return true;
     },
@@ -768,7 +810,9 @@
       notify('messages', messages);
 
       if (db) {
-        await db.collection(cols.messages).doc(payload.id).set(payload);
+        await safeFirestoreWrite(function () {
+          return db.collection(cols.messages).doc(payload.id).set(payload);
+        }, 'enviar mensagem');
       }
 
       if (room && !room.isActive) {
@@ -802,7 +846,9 @@
         notify('mediaMeta', mediaList);
 
         if (db) {
-          await db.collection(cols.mediaMeta).doc(mediaRecord.id).set(mediaRecord);
+          await safeFirestoreWrite(function () {
+            return db.collection(cols.mediaMeta).doc(mediaRecord.id).set(mediaRecord);
+          }, 'salvar metadado de mídia');
         }
       }
 
@@ -843,7 +889,9 @@
       notify('stickers', list);
 
       if (db) {
-        await db.collection(cols.stickers).doc(record.id).set(record);
+        await safeFirestoreWrite(function () {
+          return db.collection(cols.stickers).doc(record.id).set(record);
+        }, 'salvar figurinha/emoji');
       }
       return clone(record);
     },
@@ -856,7 +904,9 @@
 
       const db = initFirestoreIfReady();
       if (db) {
-        await db.collection(getCollectionNames().stickers).doc(id).delete();
+        await safeFirestoreWrite(function () {
+          return db.collection(getCollectionNames().stickers).doc(id).delete();
+        }, 'excluir figurinha/emoji');
       }
       return true;
     },

@@ -1,7 +1,7 @@
 // MÓDULO DE CHAT ISOLADO — NÃO ALTERAR EM PROMPTS DE OUTRAS ÁREAS DO HUB SEM AUTORIZAÇÃO EXPRESSA
 
 /**
- * Controlador Autônomo da Sala de Chat (./modulo-chat/chat.html).
+ * Controlador Autônomo da Sala de Chat (./modulos/chat/chat.html).
  * Consome exclusivamente:
  * - window.QGChatPermissions (contrato simples de sessão, sem depender de patentes do Hub)
  * - window.QGChatRepository (Firestore em tempo real nas coleções exclusivas ou localStorage)
@@ -29,7 +29,7 @@
     const str = String(url || '').trim();
     if (!str) return '';
     if (
-      (/^\.\.?\//.test(str) && str.indexOf('..', 3) === -1) ||
+      (/^(?:\.\/|\.\.\/(?:\.\.\/)?)/.test(str) && str.replace(/^(?:\.\.\/){1,2}|\.\//, '').indexOf('..') === -1) ||
       (/^(?:uploads|assets)\//i.test(str) && str.indexOf('..') === -1) ||
       /^[a-z0-9_-]+(?:\.[a-z0-9]+)+(?:[?#][a-z0-9_=&%-]*)?$/i.test(str) ||
       /^\/(?!\/)/.test(str) ||
@@ -51,11 +51,17 @@
     if (resolved === rawUrl && hubService && typeof hubService.resolvePhotoDisplaySrc === 'function') {
       resolved = hubService.resolvePhotoDisplaySrc(rawUrl);
     }
-    if (typeof resolved === 'string' && global.location.pathname.indexOf('/modulo-chat/') !== -1) {
+    const pathname = String((global.location && global.location.pathname) || '');
+    const prefix = pathname.indexOf('/modulos/chat/') !== -1
+      ? '../../'
+      : pathname.indexOf('/modulo-chat/') !== -1
+      ? '../'
+      : '';
+    if (prefix && typeof resolved === 'string') {
       if (resolved.indexOf('./') === 0) {
-        resolved = '../' + resolved.slice(2);
+        resolved = prefix + resolved.slice(2);
       } else if (/^(?:uploads|assets)\//i.test(resolved)) {
-        resolved = '../' + resolved;
+        resolved = prefix + resolved;
       }
     }
     return sanitizeSafeUrl(resolved);

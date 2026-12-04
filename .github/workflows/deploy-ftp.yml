@@ -39,6 +39,7 @@ jobs:
             **/src/**
             **/public/**
             **/uploads/**
+            **/assets/logs/*.txt
             .env*
             .gitignore
             bun.lock

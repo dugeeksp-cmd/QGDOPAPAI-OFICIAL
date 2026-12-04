@@ -1637,6 +1637,11 @@ textarea {
 @media (min-width: 600px) {
   .qa-footer-buttons {
     flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .qa-footer-buttons .btn {
+    flex: 1 1 auto;
   }
 }
 
