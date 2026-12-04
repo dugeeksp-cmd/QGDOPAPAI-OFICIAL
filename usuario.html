@@ -198,34 +198,48 @@
           <div id="user-approvals-list" class="users-list"></div>
         </section>
 
-        <!-- 2. Botão Google Meet (Oculto quando desligado) -->
-        <a
-          id="profile-meet-banner"
-          href="https://meet.google.com/new"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="meet-banner tactile"
-          hidden
-        >
-          <div class="meet-banner__left">
-            <div class="meet-banner__icon" aria-hidden="true">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <!-- 2. Atalhos Rápidos Uniformes (Google Meet em 1º e Chat em 2º) -->
+        <section class="shortcuts-row" id="user-shortcuts-row" aria-label="Sistemas da família">
+          <button
+            type="button"
+            id="user-meet-compact-btn"
+            class="shortcut-card shortcut-card--meet is-on tactile"
+            aria-expanded="false"
+            aria-controls="user-meet-expand-drawer"
+            hidden
+          >
+            <div class="shortcut-card__icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M16 13l5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5" />
                 <rect x="2" y="6" width="14" height="12" rx="3" />
               </svg>
             </div>
             <div>
-              <h3 class="meet-banner__title">Papai tá ON no Google Meet 🎥</h3>
-              <p id="profile-meet-subtitle" class="meet-banner__subtitle">
-                Toque para conversar por vídeo com o Papai
-              </p>
+              <h3 class="shortcut-card__title">Google Meet</h3>
+              <p id="user-meet-compact-status" class="shortcut-card__sub">Ligado · Configurar</p>
             </div>
-          </div>
-          <span class="meet-banner__cta">Entrar</span>
-        </a>
+          </button>
 
-        <!-- 3. Atalhos Rápidos (Chat e Jogos) -->
-        <section class="shortcuts-row" id="user-shortcuts-row" aria-label="Sistemas da família">
+          <a
+            id="profile-meet-banner"
+            href="https://meet.google.com/new"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="shortcut-card shortcut-card--meet is-on tactile"
+            hidden
+          >
+            <div class="shortcut-card__icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M16 13l5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5" />
+                <rect x="2" y="6" width="14" height="12" rx="3" />
+              </svg>
+            </div>
+            <div>
+              <h3 class="shortcut-card__title">Google Meet</h3>
+              <p id="profile-meet-subtitle" class="shortcut-card__sub">Papai tá ON · Entrar</p>
+            </div>
+          </a>
+
           <a
             id="user-chat-link"
             href="./modulos/chat/chat.html"
@@ -237,17 +251,60 @@
               <p class="shortcut-card__sub">Conversar nas salas do QG</p>
             </div>
           </a>
-          <a
-            id="user-jogos-link"
-            href="https://jogos.qgdopapai.com.br"
-            class="shortcut-card shortcut-card--jogos tactile"
-          >
-            <div class="shortcut-card__icon" aria-hidden="true">🎮</div>
+        </section>
+
+        <!-- Camada Expansível do Google Meet (para usuários com permissão toggleMeet) -->
+        <section
+          id="user-meet-expand-drawer"
+          class="meet-expand-drawer"
+          aria-label="Configurar Google Meet"
+          hidden
+        >
+          <div class="meet-expand-drawer__head">
             <div>
-              <h3 class="shortcut-card__title">Jogos</h3>
-              <p class="shortcut-card__sub">jogos.qgdopapai.com.br</p>
+              <h3 class="panel-card__title">Papai tá ON no Google Meet 🎥</h3>
+              <p id="user-meet-admin-subtitle" class="panel-card__subtitle">
+                Ligado · Visível para os usuários entrarem agora
+              </p>
             </div>
-          </a>
+            <button type="button" id="user-meet-close-btn" class="btn btn--secondary btn--sm tactile">
+              Fechar
+            </button>
+          </div>
+
+          <div class="meet-expand-drawer__actions">
+            <button
+              type="button"
+              id="user-direct-meet-toggle"
+              class="meet-toggle-btn is-on tactile"
+              aria-pressed="true"
+            >
+              Ligado
+            </button>
+            <a
+              id="user-direct-meet-enter"
+              href="https://meet.google.com/new"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="meet-enter-btn tactile"
+            >
+              Entrar na sala
+            </a>
+          </div>
+
+          <form id="user-direct-meet-form" class="meet-expand-drawer__form">
+            <input
+              id="user-direct-meet-url"
+              type="url"
+              class="field-input meet-admin-block__input"
+              placeholder="https://meet.google.com/seu-codigo"
+              aria-label="Link do Google Meet"
+              required
+            />
+            <button type="submit" class="btn btn--primary btn--sm tactile">
+              Salvar e aplicar
+            </button>
+          </form>
         </section>
 
         <!-- Módulos em Desenvolvimento / Liberados Oficialmente (oculto por padrão até liberação ou Modo Desenvolvedor) -->
@@ -262,6 +319,21 @@
             </div>
           </div>
           <div id="user-dev-modules-grid" class="admin-modules-grid"></div>
+          <div id="user-module-info-card" class="module-info-card" hidden aria-live="polite">
+            <div class="module-info-card__head">
+              <div class="module-info-card__title-wrap">
+                <span id="user-module-info-icon" class="module-info-card__icon" aria-hidden="true">🎮</span>
+                <div>
+                  <h4 id="user-module-info-title" class="module-info-card__title">Módulo</h4>
+                  <span id="user-module-info-tag" class="module-info-card__tag">Em breve</span>
+                </div>
+              </div>
+              <button type="button" id="user-module-info-close" class="btn btn--secondary btn--sm tactile">
+                Fechar
+              </button>
+            </div>
+            <p id="user-module-info-text" class="module-info-card__text"></p>
+          </div>
         </section>
 
         <!-- 4. Missão do Dia -->
@@ -454,21 +526,21 @@
           />
           <span>Feito com muito amor pelo Papai ❤️</span>
         </div>
-        <a href="validacao.html" class="version-link tactile">versao_v2.0</a>
+        <a href="validacao.html" class="version-link tactile">versao_v2.1</a>
       </footer>
     </main>
 
-    <!-- Botão Flutuante Global "versao_v2.0" -->
+    <!-- Botão Flutuante Global "versao_v2.1" -->
     <a
       href="validacao.html"
       class="floating-version-btn tactile"
-      aria-label="Abrir checklist de validação versao_v2.0"
+      aria-label="Abrir checklist de validação versao_v2.1"
     >
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M9 11l3 3L22 4" />
         <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
       </svg>
-      <span>versao_v2.0</span>
+      <span>versao_v2.1</span>
     </a>
 
     <div id="toast-banner" class="toast-banner" role="status" aria-live="polite"></div>

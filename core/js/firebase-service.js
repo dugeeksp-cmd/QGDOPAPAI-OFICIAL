@@ -1,5 +1,5 @@
 /**
- * QG do Papai — Camada de Serviço do Hub Central (Build versao_v2.0)
+ * QG do Papai — Camada de Serviço do Hub Central (Build versao_v2.1)
  *
  * Sincronização em tempo real com Firebase Firestore (projeto qgdopapai-com-br)
  * via window.QGFirestoreBridge, com cache imediato e fallback offline em localStorage.
@@ -21,11 +21,12 @@
     STICKERS: 'qgdopapai_v2_figurinhas_emojis',
     MEDIA_LIBRARY: 'qgdopapai_v2_galeria_midias',
     VALIDATION: 'qgdopapai_v2_logs_validacao',
+    RANKS: 'qgdopapai_v2_patentes',
     PREVIEW_CACHE: 'qgdopapai_v2_preview_cache',
     CUSTOM_COLLECTION_PREFIX: 'qgdopapai_v2_col_',
   };
 
-  const BUILD_VERSION = 'versao_v2.0';
+  const BUILD_VERSION = 'versao_v2.1';
   const SESSION_UID_KEY = 'qgdopapai_v2_session_uid';
   const PRESENCE_TTL_MS = 60000;
   const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
@@ -33,6 +34,7 @@
   const FIRESTORE_COLLECTIONS = {
     CONFIG: 'qg_config',
     USERS: 'usuarios',
+    RANKS: 'patentes',
     DEFAULT_GALLERY: 'galeria_padrao',
     ALERTS: 'alertas_qg',
     PRESENCE: 'presenca_online',
@@ -43,14 +45,6 @@
     MEDIA_LIBRARY: 'galeria_midias',
     VALIDATION_LOGS: 'logs_validacao',
   };
-
-  const RANKS = [
-    { id: 'General', label: 'General', order: 1, scope: 'papai' },
-    { id: 'Tenente', label: 'Tenente', order: 2, scope: 'filhos' },
-    { id: 'Capitão', label: 'Capitão', order: 3, scope: 'filhos' },
-    { id: 'Soldado', label: 'Soldado', order: 4, scope: 'outros' },
-    { id: 'Recruta', label: 'Recruta', order: 5, scope: 'outros' },
-  ];
 
   // Lista completa das 10 permissões granulares do sistema
   const PERMISSIONS_CATALOG = [
@@ -66,7 +60,7 @@
     { key: 'manageGallery', label: 'Gerenciar Galeria de Avatares Padrão' },
   ];
 
-  function getDefaultPermissionsForRank(rank) {
+  function getBuiltinDefaultPermissionsForRank(rank) {
     if (rank === 'General') {
       return {
         chat: true,
@@ -81,6 +75,22 @@
         manageGallery: true,
         meet: true,
         adminMaster: true,
+      };
+    }
+    if (rank === 'Coronel') {
+      return {
+        chat: true,
+        jogos: true,
+        createRooms: true,
+        inviteUsers: true,
+        approvePending: true,
+        configBrawlPassword: true,
+        toggleMeet: true,
+        editMission: true,
+        moderateChat: false,
+        manageGallery: false,
+        meet: true,
+        adminMaster: false,
       };
     }
     if (rank === 'Tenente' || rank === 'Capitão') {
@@ -115,7 +125,7 @@
         adminMaster: false,
       };
     }
-    // Recruta
+    // Recruta ou outras patentes iniciais
     return {
       chat: true,
       jogos: true,
@@ -132,12 +142,176 @@
     };
   }
 
+  const RANKS = [
+    {
+      id: 'General',
+      label: 'General',
+      order: 1,
+      scope: 'papai',
+      isSystem: true,
+      permissions: getBuiltinDefaultPermissionsForRank('General'),
+    },
+    {
+      id: 'Tenente',
+      label: 'Tenente',
+      order: 2,
+      scope: 'filhos',
+      isSystem: true,
+      permissions: getBuiltinDefaultPermissionsForRank('Tenente'),
+    },
+    {
+      id: 'Capitão',
+      label: 'Capitão',
+      order: 3,
+      scope: 'filhos',
+      isSystem: true,
+      permissions: getBuiltinDefaultPermissionsForRank('Capitão'),
+    },
+    {
+      id: 'Soldado',
+      label: 'Soldado',
+      order: 4,
+      scope: 'outros',
+      isSystem: true,
+      permissions: getBuiltinDefaultPermissionsForRank('Soldado'),
+    },
+    {
+      id: 'Recruta',
+      label: 'Recruta',
+      order: 5,
+      scope: 'outros',
+      isSystem: true,
+      permissions: getBuiltinDefaultPermissionsForRank('Recruta'),
+    },
+  ];
+
+  function normalizeRankPermissions(rankId, rawPerms) {
+    const base = getBuiltinDefaultPermissionsForRank(rankId);
+    const out = {};
+    PERMISSIONS_CATALOG.forEach(function (perm) {
+      if (rawPerms && Object.prototype.hasOwnProperty.call(rawPerms, perm.key)) {
+        out[perm.key] = Boolean(rawPerms[perm.key]);
+      } else {
+        out[perm.key] = Boolean(base[perm.key]);
+      }
+    });
+    out.meet = true;
+    out.adminMaster = rankId === 'General';
+    return out;
+  }
+
+  function normalizeRankDefinition(rankDef, fallbackOrder) {
+    const id = String((rankDef && (rankDef.id || rankDef.label)) || 'Recruta').trim();
+    const label = String((rankDef && (rankDef.label || rankDef.id)) || id).trim();
+    return {
+      id: id,
+      label: label,
+      order: Number(rankDef && rankDef.order) || fallbackOrder || 50,
+      scope: (rankDef && rankDef.scope) || (id === 'General' ? 'papai' : 'outros'),
+      isSystem: Boolean(rankDef && rankDef.isSystem),
+      permissions: normalizeRankPermissions(id, rankDef && rankDef.permissions),
+    };
+  }
+
+  function mergeRanksWithDefaults(savedList) {
+    const saved = Array.isArray(savedList) ? savedList : [];
+    const byId = new Map();
+    saved.forEach(function (entry, idx) {
+      const norm = normalizeRankDefinition(entry, 10 + idx);
+      byId.set(norm.id, norm);
+    });
+    const merged = RANKS.map(function (def) {
+      const existing = byId.get(def.id);
+      if (!existing) return normalizeRankDefinition(def, def.order);
+      return normalizeRankDefinition(
+        Object.assign({}, def, existing, {
+          id: def.id,
+          label: existing.label || def.label,
+          order: def.order,
+          isSystem: true,
+        }),
+        def.order
+      );
+    });
+    byId.forEach(function (entry, id) {
+      if (!RANKS.some(function (def) { return def.id === id; })) {
+        merged.push(entry);
+      }
+    });
+    merged.sort(function (a, b) {
+      if (a.order !== b.order) return a.order - b.order;
+      return String(a.label).localeCompare(String(b.label), 'pt-BR');
+    });
+    return merged;
+  }
+
+  function getSavedRanksSync() {
+    try {
+      const raw = global.localStorage.getItem(STORAGE_KEYS.RANKS);
+      if (!raw) return mergeRanksWithDefaults([]);
+      return mergeRanksWithDefaults(JSON.parse(raw));
+    } catch (err) {
+      return mergeRanksWithDefaults([]);
+    }
+  }
+
+  function getDefaultPermissionsForRank(rank) {
+    const list = getSavedRanksSync();
+    const found = list.find(function (r) {
+      return r.id === rank || r.label === rank;
+    });
+    if (found && found.permissions) {
+      return clone(found.permissions);
+    }
+    return getBuiltinDefaultPermissionsForRank(rank);
+  }
+
+  function computePermissionExceptions(rankPerms, userPerms) {
+    const exceptions = {};
+    PERMISSIONS_CATALOG.forEach(function (perm) {
+      const k = perm.key;
+      const rankVal = Boolean(rankPerms && rankPerms[k]);
+      const userVal = Boolean(userPerms && userPerms[k]);
+      if (userVal !== rankVal) {
+        exceptions[k] = userVal;
+      }
+    });
+    return exceptions;
+  }
+
+  const MODULE_STAGE_OPTIONS = [
+    'Ideia futura',
+    'Em desenvolvimento',
+    'Pronto para ativar',
+    'Em validação',
+    'Ativo no QG',
+  ];
+
   const DEV_MODULES_CATALOG = [
+    {
+      key: 'jogos',
+      label: 'Jogos',
+      icon: '🎮',
+      sub: 'Diversão e partidas da família',
+      defaultStage: 'Em desenvolvimento',
+      adminDesc: 'Área de jogos da família e integração futura com jogos.qgdopapai.com.br.',
+      userDesc:
+        'Em breve no QG! O módulo Jogos será o espaço oficial para partidas, desafios e diversão segura da família.',
+      validationSubGroup: 'v2_modulos_qg',
+      validationItemId: 'v2_1_mod_jogos',
+      href: './modulos/jogos/',
+    },
     {
       key: 'financeiro',
       label: 'Financeiro',
       icon: '💰',
       sub: 'Mesada e controle financeiro',
+      defaultStage: 'Ideia futura',
+      adminDesc: 'Controle de mesada, cofrinho, metas e recompensas educativas.',
+      userDesc:
+        'Em breve no QG! Aqui você vai acompanhar sua mesada, cofrinho e conquistas combinadas com o Papai.',
+      validationSubGroup: 'v2_modulos_qg',
+      validationItemId: 'v2_1_mod_financeiro',
       href: './modulos/financeiro/',
     },
     {
@@ -145,6 +319,12 @@
       label: 'Atividades Escolares',
       icon: '📚',
       sub: 'Lição de casa e estudos',
+      defaultStage: 'Em desenvolvimento',
+      adminDesc: 'Organização de lições de casa, provas, matérias e lembretes escolares.',
+      userDesc:
+        'Em breve no QG! Este espaço vai ajudar a organizar lições de casa, provas e estudos de um jeito simples.',
+      validationSubGroup: 'v2_modulos_qg',
+      validationItemId: 'v2_1_mod_atividades',
       href: './modulos/licao-de-casa/',
     },
     {
@@ -152,6 +332,12 @@
       label: 'Tarefas Diárias',
       icon: '✅',
       sub: 'Missões e tarefas do dia',
+      defaultStage: 'Em desenvolvimento',
+      adminDesc: 'Checklist diário de tarefas de casa e missões combinadas com o Papai.',
+      userDesc:
+        'Em breve no QG! Aqui ficarão as suas missões e tarefas diárias para marcar conforme for concluindo.',
+      validationSubGroup: 'v2_modulos_qg',
+      validationItemId: 'v2_1_mod_tarefas',
       href: './modulos/tarefas/',
     },
     {
@@ -159,6 +345,12 @@
       label: 'Rotinas',
       icon: '⏰',
       sub: 'Horários e hábitos da família',
+      defaultStage: 'Ideia futura',
+      adminDesc: 'Quadros de horários da manhã, tarde, estudos e hora de dormir.',
+      userDesc:
+        'Em breve no QG! O módulo Rotinas vai mostrar os horários combinados do dia e bons hábitos da família.',
+      validationSubGroup: 'v2_modulos_qg',
+      validationItemId: 'v2_1_mod_rotinas',
       href: './modulos/tarefas/',
     },
   ];
@@ -171,10 +363,18 @@
     meetUrl: 'https://meet.google.com/new',
     developerMode: false,
     officialModules: {
+      jogos: false,
       financeiro: false,
       atividadesEscolares: false,
       tarefasDiarias: false,
       rotinas: false,
+    },
+    moduleStages: {
+      jogos: 'Em desenvolvimento',
+      financeiro: 'Ideia futura',
+      atividadesEscolares: 'Em desenvolvimento',
+      tarefasDiarias: 'Em desenvolvimento',
+      rotinas: 'Ideia futura',
     },
     dailyMission: 'Espalhar alegria, ajudar em casa e jogar uma partida juntos mais tarde!',
     familySeal: 'Clã Unido & Forte',
@@ -316,7 +516,7 @@
     {
       id: 'alerta_boas_vindas',
       fromUser: 'Sistema QG',
-      message: 'Build versao_v2.0 ativa! Hub Central e Módulos separados, Firebase Firestore conectado (qgdopapai-com-br) e caminhos 100% relativos.',
+      message: 'Build versao_v2.1 ativa! Hub Central e Módulos separados, Firebase Firestore conectado (qgdopapai-com-br) e caminhos 100% relativos.',
       type: 'info',
       read: false,
       createdAt: new Date().toISOString(),
@@ -746,6 +946,142 @@
       status: 'pending',
       note: '',
     },
+    {
+      id: 'v2_0_rank_permissions_two_saves',
+      moduleGroup: 'modulo_4',
+      versionGroup: 'versao_2_0',
+      subGroup: 'v2_usuarios_permissoes',
+      subversion: '2.0',
+      title: '[2.0] Gestão de Patentes com dois botões: "Forçar Salvar" e "Salvar com Exceções"',
+      description: 'Permite editar permissões por patente (e criar novas patentes), aplicando padrão geral com limpeza de exceções ou preservando/revisando exceções.',
+      status: 'pending',
+      note: '',
+    },
+    {
+      id: 'v2_0_rank_removal_exception_modal',
+      moduleGroup: 'modulo_4',
+      versionGroup: 'versao_2_0',
+      subGroup: 'v2_usuarios_permissoes',
+      subversion: '2.0',
+      title: '[2.0] Modal de revisão ao remover permissões da patente (Remover ou Manter exceção)',
+      description: 'Lista cada usuário e permissão afetada antes de gravar no Firestore, permitindo remover ou manter exceção por ocorrência.',
+      status: 'pending',
+      note: '',
+    },
+
+    // --- VERSÃO 2.0 (Atualização 2.1) — Ajustes de Layout, Lobby Limpo & Administração de Módulos ---
+    {
+      id: 'v2_1_meet_uniform_order',
+      moduleGroup: 'modulo_4',
+      versionGroup: 'versao_2_0',
+      subGroup: 'v2_layout_estrutura',
+      subversion: '2.1',
+      title: '[2.1] Botão Google Meet padronizado (1º) e Chat (2º) lado a lado + expansão em cascata',
+      description: 'Google Meet no mesmo tamanho compacto do Chat, reordenado para 1º lugar (Chat em 2º) e expandindo em cascata empurrando os blocos abaixo.',
+      status: 'pending',
+      note: '',
+    },
+    {
+      id: 'v2_1_jogos_to_modules_card',
+      moduleGroup: 'modulo_4',
+      versionGroup: 'versao_2_0',
+      subGroup: 'v2_layout_estrutura',
+      subversion: '2.1',
+      title: '[2.1] Botão Jogos movido para Módulos do QG com aviso amigável explicativo',
+      description: 'Jogos sai dos atalhos principais para Módulos do QG e exibe card amigável no usuário/lobby explicando a finalidade de módulos sem página final.',
+      status: 'pending',
+      note: '',
+    },
+    {
+      id: 'v2_1_lobby_cleanup',
+      moduleGroup: 'modulo_4',
+      versionGroup: 'versao_2_0',
+      subGroup: 'v2_layout_estrutura',
+      subversion: '2.1',
+      title: '[2.1] Limpeza do Lobby mantendo Missão do Dia e essenciais',
+      description: 'Remove do Lobby os blocos extras de Salas de chat, Configurar senha Brawl Stars e Enviar convite, preservando-os na página do usuário.',
+      status: 'pending',
+      note: '',
+    },
+    {
+      id: 'v2_1_version_bump_and_links',
+      moduleGroup: 'modulo_4',
+      versionGroup: 'versao_2_0',
+      subGroup: 'v2_usuarios_permissoes',
+      subversion: '2.1',
+      title: '[2.1] Versão versao_v2.1, Versão 1.0 congelada e links diretos de validação por módulo',
+      description: 'Indicador flutuante/rodapés atualizados para versao_v2.1, numeração sequencial na Versão 2.0 e abertura automática da sanfona pelo link do módulo.',
+      status: 'pending',
+      note: '',
+    },
+
+    // --- VERSÃO 2.0 — Módulo 4.1: Módulos do QG ---
+    {
+      id: 'v2_1_admin_modules_panel',
+      moduleGroup: 'modulo_4',
+      versionGroup: 'versao_2_0',
+      subGroup: 'v2_modulos_qg',
+      subversion: '2.1',
+      title: '[2.1] Painel de Módulos na Administração (Estágio, Ativar/Desativar e Validação)',
+      description: 'Clicar em um módulo na Administração abre os controles de estágio, chave de ativação para os usuários e botão direto para sua validação.',
+      status: 'pending',
+      note: '',
+    },
+    {
+      id: 'v2_1_mod_jogos',
+      moduleGroup: 'modulo_4',
+      versionGroup: 'versao_2_0',
+      subGroup: 'v2_modulos_qg',
+      subversion: '2.1',
+      title: '[2.1] Módulo Jogos — Estágio, ativação e aviso amigável no usuário',
+      description: 'Controlado pelo Admin em Módulos do QG, respeita permissão do usuário e exibe aviso explicativo enquanto a página final não é lançada.',
+      status: 'pending',
+      note: '',
+    },
+    {
+      id: 'v2_1_mod_financeiro',
+      moduleGroup: 'modulo_4',
+      versionGroup: 'versao_2_0',
+      subGroup: 'v2_modulos_qg',
+      subversion: '2.1',
+      title: '[2.1] Módulo Financeiro — Estágio, ativação e aviso amigável no usuário',
+      description: 'Controlado pelo Admin com estágio editável, ativação/desativação em qg_config e aviso amigável no ambiente do usuário.',
+      status: 'pending',
+      note: '',
+    },
+    {
+      id: 'v2_1_mod_atividades',
+      moduleGroup: 'modulo_4',
+      versionGroup: 'versao_2_0',
+      subGroup: 'v2_modulos_qg',
+      subversion: '2.1',
+      title: '[2.1] Módulo Atividades Escolares — Estágio, ativação e aviso amigável no usuário',
+      description: 'Controlado pelo Admin com estágio editável, ativação/desativação em qg_config e aviso amigável no ambiente do usuário.',
+      status: 'pending',
+      note: '',
+    },
+    {
+      id: 'v2_1_mod_tarefas',
+      moduleGroup: 'modulo_4',
+      versionGroup: 'versao_2_0',
+      subGroup: 'v2_modulos_qg',
+      subversion: '2.1',
+      title: '[2.1] Módulo Tarefas Diárias — Estágio, ativação e aviso amigável no usuário',
+      description: 'Controlado pelo Admin com estágio editável, ativação/desativação em qg_config e aviso amigável no ambiente do usuário.',
+      status: 'pending',
+      note: '',
+    },
+    {
+      id: 'v2_1_mod_rotinas',
+      moduleGroup: 'modulo_4',
+      versionGroup: 'versao_2_0',
+      subGroup: 'v2_modulos_qg',
+      subversion: '2.1',
+      title: '[2.1] Módulo Rotinas — Estágio, ativação e aviso amigável no usuário',
+      description: 'Controlado pelo Admin com estágio editável, ativação/desativação em qg_config e aviso amigável no ambiente do usuário.',
+      status: 'pending',
+      note: '',
+    },
   ];
 
   const listeners = new Map();
@@ -790,6 +1126,7 @@
   function resolveKey(collectionName) {
     if (collectionName === FIRESTORE_COLLECTIONS.CONFIG) return STORAGE_KEYS.CONFIG;
     if (collectionName === FIRESTORE_COLLECTIONS.USERS) return STORAGE_KEYS.USERS;
+    if (collectionName === FIRESTORE_COLLECTIONS.RANKS) return STORAGE_KEYS.RANKS;
     if (collectionName === FIRESTORE_COLLECTIONS.DEFAULT_GALLERY) return STORAGE_KEYS.DEFAULT_GALLERY;
     if (collectionName === FIRESTORE_COLLECTIONS.ALERTS) return STORAGE_KEYS.ALERTS;
     if (collectionName === FIRESTORE_COLLECTIONS.PRESENCE) return STORAGE_KEYS.PRESENCE;
@@ -810,6 +1147,7 @@
       mergedPerms.approvePending = true;
     }
     const isResp = Boolean((user && user.isResponsible) || mergedPerms.approvePending);
+    const computedExceptions = computePermissionExceptions(basePerms, mergedPerms);
 
     return Object.assign(
       {
@@ -830,6 +1168,7 @@
       user,
       {
         permissions: mergedPerms,
+        permissionExceptions: computedExceptions,
         isResponsible: isResp && rank !== 'General',
         responsibleFor:
           isResp && rank !== 'General' ? (user && user.responsibleFor) || 'miguel' : '',
@@ -840,6 +1179,9 @@
   function ensureSeedData() {
     if (!global.localStorage.getItem(STORAGE_KEYS.CONFIG)) {
       safeWrite(STORAGE_KEYS.CONFIG, DEFAULT_CONFIG);
+    }
+    if (!global.localStorage.getItem(STORAGE_KEYS.RANKS)) {
+      safeWrite(STORAGE_KEYS.RANKS, mergeRanksWithDefaults([]));
     }
     if (!global.localStorage.getItem(STORAGE_KEYS.USERS)) {
       safeWrite(STORAGE_KEYS.USERS, DEFAULT_USERS);
@@ -990,6 +1332,16 @@
           { merge: true }
         );
       }
+
+      const ranksSnap = await db.collection(FIRESTORE_COLLECTIONS.RANKS).limit(1).get();
+      if (ranksSnap.empty) {
+        const localRanks = mergeRanksWithDefaults(safeRead(STORAGE_KEYS.RANKS, []));
+        await Promise.all(
+          localRanks.map(function (r) {
+            return db.collection(FIRESTORE_COLLECTIONS.RANKS).doc(r.id).set(sanitizeForFirestore(r), { merge: true });
+          })
+        );
+      }
     } catch (err) {
       console.warn('[QGDataService] Aviso ao inicializar coleções do Hub no Firestore:', err);
     }
@@ -1012,12 +1364,30 @@
           version: BUILD_VERSION,
           developerMode: Boolean(raw.developerMode),
           officialModules: Object.assign({}, DEFAULT_CONFIG.officialModules, raw.officialModules || {}),
+          moduleStages: Object.assign({}, DEFAULT_CONFIG.moduleStages, raw.moduleStages || {}),
         });
         safeWrite(STORAGE_KEYS.CONFIG, data);
         notify(FIRESTORE_COLLECTIONS.CONFIG, data);
       },
       function (err) {
         console.warn('[QGDataService] Snapshot qg_config:', err);
+      }
+    );
+
+    db.collection(FIRESTORE_COLLECTIONS.RANKS).onSnapshot(
+      function (snap) {
+        const rawList = [];
+        snap.forEach(function (d) {
+          rawList.push(Object.assign({ id: d.id }, d.data()));
+        });
+        if (rawList.length > 0) {
+          const mergedRanks = mergeRanksWithDefaults(rawList);
+          safeWrite(STORAGE_KEYS.RANKS, mergedRanks);
+          notify(FIRESTORE_COLLECTIONS.RANKS, mergedRanks);
+        }
+      },
+      function (err) {
+        console.warn('[QGDataService] Snapshot patentes:', err);
       }
     );
 
@@ -1121,6 +1491,8 @@
     global.addEventListener('storage', function (event) {
       if (event.key === STORAGE_KEYS.CONFIG) {
         notify(FIRESTORE_COLLECTIONS.CONFIG, safeRead(STORAGE_KEYS.CONFIG, DEFAULT_CONFIG));
+      } else if (event.key === STORAGE_KEYS.RANKS) {
+        notify(FIRESTORE_COLLECTIONS.RANKS, mergeRanksWithDefaults(safeRead(STORAGE_KEYS.RANKS, [])));
       } else if (event.key === STORAGE_KEYS.USERS) {
         notify(FIRESTORE_COLLECTIONS.USERS, safeRead(STORAGE_KEYS.USERS, DEFAULT_USERS).map(normalizeUser));
       } else if (event.key === STORAGE_KEYS.DEFAULT_GALLERY) {
@@ -1152,7 +1524,9 @@
     ranks: RANKS,
     permissionsCatalog: PERMISSIONS_CATALOG,
     devModulesCatalog: DEV_MODULES_CATALOG,
+    moduleStageOptions: MODULE_STAGE_OPTIONS,
     getDefaultPermissionsForRank: getDefaultPermissionsForRank,
+    computePermissionExceptions: computePermissionExceptions,
     isFirestoreActive: function () {
       return Boolean(getFirestoreBridge());
     },
@@ -1167,6 +1541,9 @@
       const key = resolveKey(collectionName);
       if (collectionName === FIRESTORE_COLLECTIONS.USERS) {
         return safeRead(key, DEFAULT_USERS).map(normalizeUser);
+      }
+      if (collectionName === FIRESTORE_COLLECTIONS.RANKS) {
+        return mergeRanksWithDefaults(safeRead(key, []));
       }
       if (collectionName === FIRESTORE_COLLECTIONS.DEFAULT_GALLERY) return safeRead(key, DEFAULT_GALLERY);
       if (collectionName === FIRESTORE_COLLECTIONS.ALERTS) return safeRead(key, DEFAULT_ALERTS);
@@ -1322,6 +1699,7 @@
         version: BUILD_VERSION,
         developerMode: Boolean(saved && saved.developerMode),
         officialModules: Object.assign({}, DEFAULT_CONFIG.officialModules, (saved && saved.officialModules) || {}),
+        moduleStages: Object.assign({}, DEFAULT_CONFIG.moduleStages, (saved && saved.moduleStages) || {}),
       });
       if (!Array.isArray(merged.brawlInviters) || merged.brawlInviters.length !== 3) {
         merged.brawlInviters = DEFAULT_CONFIG.brawlInviters.slice();
@@ -1430,6 +1808,12 @@
     },
 
     async updateUser(id, partial) {
+      const users = await this.getItems(FIRESTORE_COLLECTIONS.USERS);
+      const idx = users.findIndex(function (entry) { return entry.id === id; });
+      if (idx === -1) {
+        throw new Error('Registro não encontrado em ' + FIRESTORE_COLLECTIONS.USERS + ': ' + id);
+      }
+
       const nextPartial = Object.assign({}, partial);
       if (Object.prototype.hasOwnProperty.call(nextPartial, 'brawlPassword')) {
         nextPartial.brawlPassword = String(nextPartial.brawlPassword || '')
@@ -1437,14 +1821,25 @@
           .toUpperCase()
           .slice(0, 4);
       }
+
+      const mergedRaw = Object.assign({}, users[idx], nextPartial, {
+        id: users[idx].id,
+        updatedAt: new Date().toISOString(),
+      });
       if (nextPartial.permissions) {
         const approve = Boolean(nextPartial.permissions.approvePending);
-        nextPartial.isResponsible = approve;
+        mergedRaw.isResponsible = approve;
         if (!approve) {
-          nextPartial.responsibleFor = '';
+          mergedRaw.responsibleFor = '';
         }
       }
-      return this.updateItem(FIRESTORE_COLLECTIONS.USERS, id, nextPartial);
+
+      const normalized = normalizeUser(mergedRaw);
+      users[idx] = normalized;
+      safeWrite(resolveKey(FIRESTORE_COLLECTIONS.USERS), users);
+      notify(FIRESTORE_COLLECTIONS.USERS, users);
+      syncDocToFirestore(FIRESTORE_COLLECTIONS.USERS, normalized.id, normalized);
+      return clone(normalized);
     },
 
     async deleteUser(id) {
@@ -1454,6 +1849,223 @@
 
     subscribeToUsers(callback) {
       return this.subscribe(FIRESTORE_COLLECTIONS.USERS, callback);
+    },
+
+    async getRanks() {
+      const items = await this.getItems(FIRESTORE_COLLECTIONS.RANKS);
+      return mergeRanksWithDefaults(items);
+    },
+
+    subscribeToRanks(callback) {
+      return this.subscribe(FIRESTORE_COLLECTIONS.RANKS, callback);
+    },
+
+    async createRank(input) {
+      const rawName = String((input && (input.name || input.label)) || '').trim();
+      if (!rawName) {
+        throw new Error('Informe o nome da nova patente.');
+      }
+      const cleanLabel = rawName.replace(/[\/\\#?]+/g, ' ').replace(/\s+/g, ' ').trim();
+      if (!cleanLabel) {
+        throw new Error('Nome de patente inválido.');
+      }
+
+      const ranks = await this.getRanks();
+      const duplicate = ranks.find(function (r) {
+        return (
+          String(r.id).toLowerCase() === cleanLabel.toLowerCase() ||
+          String(r.label).toLowerCase() === cleanLabel.toLowerCase()
+        );
+      });
+      if (duplicate) {
+        throw new Error('Já existe uma patente chamada "' + duplicate.label + '".');
+      }
+
+      const copyFrom = (input && input.copyFromRank) || 'Soldado';
+      const basePermissions = getDefaultPermissionsForRank(copyFrom);
+      const maxOrder = ranks.reduce(function (acc, r) {
+        return Math.max(acc, Number(r.order) || 0);
+      }, 5);
+
+      const created = normalizeRankDefinition(
+        {
+          id: cleanLabel,
+          label: cleanLabel,
+          order: maxOrder + 1,
+          scope: 'outros',
+          isSystem: false,
+          permissions: basePermissions,
+          updatedAt: new Date().toISOString(),
+        },
+        maxOrder + 1
+      );
+
+      ranks.push(created);
+      const merged = mergeRanksWithDefaults(ranks);
+      safeWrite(STORAGE_KEYS.RANKS, merged);
+      notify(FIRESTORE_COLLECTIONS.RANKS, merged);
+      syncDocToFirestore(FIRESTORE_COLLECTIONS.RANKS, created.id, created);
+      return clone(created);
+    },
+
+    async previewRankPermissionChanges(rankId, nextPermissionsRaw) {
+      const ranks = await this.getRanks();
+      const rankObj = ranks.find(function (r) {
+        return r.id === rankId || r.label === rankId;
+      });
+      if (!rankObj) {
+        throw new Error('Patente não encontrada: ' + rankId);
+      }
+
+      const prevPerms = normalizeRankPermissions(rankObj.id, rankObj.permissions);
+      const nextPerms = normalizeRankPermissions(rankObj.id, nextPermissionsRaw);
+      const addedKeys = [];
+      const removedKeys = [];
+
+      PERMISSIONS_CATALOG.forEach(function (perm) {
+        const had = Boolean(prevPerms[perm.key]);
+        const hasNext = Boolean(nextPerms[perm.key]);
+        if (!had && hasNext) addedKeys.push(perm.key);
+        else if (had && !hasNext) removedKeys.push(perm.key);
+      });
+
+      const users = await this.getUsers();
+      const affectedUsers = users.filter(function (u) {
+        return u.rank === rankObj.id;
+      });
+
+      const affectedRemovals = [];
+      affectedUsers.forEach(function (user) {
+        removedKeys.forEach(function (permKey) {
+          const permMeta = PERMISSIONS_CATALOG.find(function (p) { return p.key === permKey; });
+          const userHasPerm = Boolean(user.permissions && user.permissions[permKey]);
+          const hadExceptionTrue = Boolean(
+            user.permissionExceptions && user.permissionExceptions[permKey] === true
+          );
+          if (userHasPerm || hadExceptionTrue) {
+            affectedRemovals.push({
+              occurrenceKey: user.id + '::' + permKey,
+              userId: user.id,
+              displayName: user.displayName || user.username,
+              username: user.username,
+              profileKind: user.profileKind || 'outro',
+              permKey: permKey,
+              permLabel: permMeta ? permMeta.label : permKey,
+              isPreviousException: hadExceptionTrue,
+            });
+          }
+        });
+      });
+
+      return {
+        rank: clone(rankObj),
+        prevPermissions: prevPerms,
+        nextPermissions: nextPerms,
+        addedKeys: addedKeys,
+        removedKeys: removedKeys,
+        affectedUsersCount: affectedUsers.length,
+        affectedRemovals: affectedRemovals,
+      };
+    },
+
+    async saveRankPermissions(rankId, nextPermissionsRaw, options) {
+      const opts = options || {};
+      const mode = opts.mode === 'force' ? 'force' : 'with_exceptions';
+      const decisions = opts.decisions && typeof opts.decisions === 'object' ? opts.decisions : {};
+
+      const preview = await this.previewRankPermissionChanges(rankId, nextPermissionsRaw);
+      const targetRank = preview.rank;
+      const nextPerms = preview.nextPermissions;
+      const addedKeys = preview.addedKeys;
+      const removedKeys = preview.removedKeys;
+
+      const ranks = await this.getRanks();
+      const nowIso = new Date().toISOString();
+      const updatedRank = normalizeRankDefinition(
+        Object.assign({}, targetRank, {
+          permissions: nextPerms,
+          updatedAt: nowIso,
+        }),
+        targetRank.order
+      );
+
+      const nextRanks = ranks.map(function (r) {
+        return r.id === updatedRank.id ? updatedRank : r;
+      });
+      safeWrite(STORAGE_KEYS.RANKS, nextRanks);
+      notify(FIRESTORE_COLLECTIONS.RANKS, nextRanks);
+      syncDocToFirestore(FIRESTORE_COLLECTIONS.RANKS, updatedRank.id, updatedRank);
+
+      const users = await this.getUsers();
+      let updatedUsersCount = 0;
+      let clearedExceptionsCount = 0;
+      let keptExceptionsCount = 0;
+      let removedPermsCount = 0;
+
+      const nextUsers = users.map(function (user) {
+        if (user.rank !== updatedRank.id) return user;
+
+        updatedUsersCount += 1;
+        const previousExceptionsCount = user.permissionExceptions
+          ? Object.keys(user.permissionExceptions).length
+          : 0;
+
+        let nextUserPerms;
+        if (mode === 'force') {
+          clearedExceptionsCount += previousExceptionsCount;
+          nextUserPerms = Object.assign({}, nextPerms, {
+            meet: true,
+            adminMaster: updatedRank.id === 'General' || user.profileKind === 'papai',
+          });
+        } else {
+          nextUserPerms = Object.assign({}, nextPerms, user.permissions || {});
+          addedKeys.forEach(function (k) {
+            nextUserPerms[k] = true;
+          });
+          removedKeys.forEach(function (k) {
+            const decisionKey = user.id + '::' + k;
+            const decision = decisions[decisionKey];
+            if (decision === 'keep') {
+              nextUserPerms[k] = true;
+              keptExceptionsCount += 1;
+            } else {
+              if (user.permissions && user.permissions[k]) {
+                removedPermsCount += 1;
+              }
+              nextUserPerms[k] = false;
+            }
+          });
+          nextUserPerms.meet = true;
+          nextUserPerms.adminMaster = updatedRank.id === 'General' || user.profileKind === 'papai';
+        }
+
+        const nextExceptions =
+          mode === 'force' ? {} : computePermissionExceptions(nextPerms, nextUserPerms);
+        const canApprove = Boolean(nextUserPerms.approvePending) && updatedRank.id !== 'General';
+
+        const updatedUser = Object.assign({}, user, {
+          permissions: nextUserPerms,
+          permissionExceptions: nextExceptions,
+          isResponsible: canApprove,
+          responsibleFor: canApprove ? user.responsibleFor || 'miguel' : '',
+          updatedAt: nowIso,
+        });
+
+        syncDocToFirestore(FIRESTORE_COLLECTIONS.USERS, updatedUser.id, updatedUser);
+        return updatedUser;
+      });
+
+      safeWrite(STORAGE_KEYS.USERS, nextUsers);
+      notify(FIRESTORE_COLLECTIONS.USERS, nextUsers);
+
+      return {
+        mode: mode,
+        rank: clone(updatedRank),
+        updatedUsersCount: updatedUsersCount,
+        clearedExceptionsCount: clearedExceptionsCount,
+        keptExceptionsCount: keptExceptionsCount,
+        removedPermsCount: removedPermsCount,
+      };
     },
 
     // =========================================================================

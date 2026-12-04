@@ -848,7 +848,7 @@ textarea {
   color: var(--text-primary);
 }
 
-/* Atalhos Chat & Jogos */
+/* Atalhos Google Meet & Chat (tamanho uniforme lado a lado) */
 .shortcuts-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -856,15 +856,25 @@ textarea {
   margin-bottom: 18px;
 }
 
+.shortcuts-row--single {
+  grid-template-columns: 1fr;
+}
+
 .shortcut-card {
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-height: 76px;
-  padding: 16px;
+  gap: 10px;
+  min-height: 78px;
+  padding: 14px;
   border-radius: var(--radius-lg);
   color: #ffffff;
   box-shadow: var(--shadow-card);
+  text-decoration: none;
+  min-width: 0;
+}
+
+.shortcut-card[hidden] {
+  display: none !important;
 }
 
 .shortcut-card--chat {
@@ -876,8 +886,8 @@ textarea {
 }
 
 .shortcut-card__icon {
-  width: 44px;
-  height: 44px;
+  width: 42px;
+  height: 42px;
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.2);
   display: flex;
@@ -889,15 +899,27 @@ textarea {
 .shortcut-card__title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 700;
   line-height: 1.15;
+}
+
+@media (min-width: 480px) {
+  .shortcut-card {
+    gap: 12px;
+    padding: 16px;
+  }
+
+  .shortcut-card__title {
+    font-size: 18px;
+  }
 }
 
 .shortcut-card__sub {
   margin: 2px 0 0;
   font-size: 12px;
-  opacity: 0.9;
+  line-height: 1.25;
+  opacity: 0.92;
 }
 
 /* Grade de Painéis */
@@ -3094,27 +3116,9 @@ textarea {
 }
 
 /* ==========================================================================
-   11. Build versao_v2.0 — Meet Compacto Expansível, Novos Módulos,
+   11. Build versao_v2.1 — Meet Compacto Uniforme + Cascata, Módulos do QG,
        Modo Desenvolvedor, Aprovações no Topo e Sanfonas Aninhadas
    ========================================================================== */
-.shortcuts-row--three {
-  grid-template-columns: 1fr 1fr;
-}
-
-.shortcuts-row--three .shortcut-card--meet {
-  grid-column: 1 / -1;
-}
-
-@media (min-width: 640px) {
-  .shortcuts-row--three {
-    grid-template-columns: repeat(3, 1fr);
-  }
-
-  .shortcuts-row--three .shortcut-card--meet {
-    grid-column: auto;
-  }
-}
-
 .shortcut-card--meet {
   width: 100%;
   border: none;
@@ -3137,7 +3141,7 @@ textarea {
   border: 1.5px solid var(--border-hairline);
   border-radius: var(--radius-lg);
   padding: 16px;
-  margin: -6px 0 18px;
+  margin: -4px 0 18px;
   box-shadow: var(--shadow-card);
 }
 
@@ -3192,7 +3196,7 @@ textarea {
   display: none !important;
 }
 
-/* Novos Botões na Administração (Financeiro, Atividades Escolares, Tarefas Diárias, Rotinas) */
+/* Módulos do QG (Jogos, Financeiro, Atividades Escolares, Tarefas Diárias, Rotinas) */
 .admin-modules-card {
   margin-bottom: 18px;
 }
@@ -3205,7 +3209,7 @@ textarea {
 
 @media (min-width: 640px) {
   .admin-modules-grid {
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(3, 1fr);
   }
 }
 
@@ -3216,10 +3220,10 @@ textarea {
   justify-content: center;
   gap: 6px;
   width: 100%;
-  min-height: 76px;
+  min-height: 82px;
   padding: 12px 14px;
   border-radius: var(--radius-md);
-  border: 1px solid var(--border-hairline);
+  border: 1.5px solid var(--border-hairline);
   background: var(--bg-subtle);
   color: var(--text-primary);
   text-align: left;
@@ -3232,9 +3236,42 @@ textarea {
   background: #eff6ff;
 }
 
+.admin-module-btn.is-selected {
+  border-color: var(--brand-blue);
+  background: var(--brand-blue-soft);
+}
+
+.admin-module-btn__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
 .admin-module-btn__icon {
   font-size: 22px;
   line-height: 1;
+}
+
+.admin-module-btn__badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.admin-module-btn__badge.is-active {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.admin-module-btn__badge.is-inactive {
+  background: #e2e8f0;
+  color: #475569;
 }
 
 .admin-module-btn__title {
@@ -3250,6 +3287,148 @@ textarea {
   font-weight: 600;
   color: var(--text-muted);
   line-height: 1.25;
+}
+
+/* Gaveta de Administração do Módulo Selecionado (Estágio, Ativação e Validação) */
+.module-detail-drawer {
+  margin-top: 14px;
+  padding: 16px;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--brand-blue);
+  background: #f8fafc;
+}
+
+.module-detail-drawer[hidden] {
+  display: none !important;
+}
+
+.module-detail-drawer__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.module-detail-drawer__title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.module-detail-drawer__icon {
+  font-size: 26px;
+  line-height: 1;
+}
+
+.module-detail-drawer__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.module-detail-drawer__desc {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.module-detail-drawer__controls {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.module-stage-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.module-stage-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: #dbeafe;
+  color: #1e40af;
+  font-size: 12px;
+  font-weight: 700;
+  margin-top: 3px;
+}
+
+.module-detail-drawer__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* Card amigável explicativo no Lobby / Usuário para módulos sem página final */
+.module-info-card {
+  margin-top: 14px;
+  padding: 16px;
+  border-radius: var(--radius-md);
+  border: 1.5px solid #93c5fd;
+  background: #eff6ff;
+}
+
+.module-info-card[hidden] {
+  display: none !important;
+}
+
+.module-info-card__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.module-info-card__title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.module-info-card__icon {
+  font-size: 26px;
+  line-height: 1;
+}
+
+.module-info-card__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 700;
+  color: #1e3a8a;
+}
+
+.module-info-card__tag {
+  display: inline-block;
+  margin-top: 3px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #dbeafe;
+  color: #1d4ed8;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.module-info-card__text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-primary);
+}
+
+.qa-item--focused {
+  border-color: var(--brand-blue) !important;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.22);
 }
 
 /* Modo Desenvolvedor no Menu Admin e Página do Usuário */
@@ -3347,3 +3526,302 @@ textarea {
 .qa-sub-layer.is-open .qa-chevron {
   transform: rotate(180deg);
 }
+
+/* ==========================================================================
+   8. Gestão de Patentes, Dois Botões de Salvar & Modal de Remoção/Exceções
+   ========================================================================== */
+.ranks-manager-card {
+  margin-top: 18px;
+}
+
+.new-rank-drawer {
+  padding: 14px;
+  border-radius: var(--radius-md);
+  border: 1.5px dashed var(--brand-blue);
+  background: var(--brand-blue-soft);
+  margin-bottom: 16px;
+}
+
+.new-rank-drawer[hidden] {
+  display: none !important;
+}
+
+.new-rank-drawer__actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.rank-exceptions-banner {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: #fffbeb;
+  border: 1px solid #fcd34d;
+  color: #92400e;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  margin-bottom: 12px;
+}
+
+.rank-exceptions-banner.is-clean {
+  background: var(--bg-subtle);
+  border-color: var(--border-hairline);
+  color: var(--text-muted);
+}
+
+.perm-exception-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #fef3c7;
+  border: 1px solid #f59e0b;
+  color: #92400e;
+  font-size: 11px;
+  font-weight: 700;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.user-exceptions-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  margin-left: 6px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: #fef3c7;
+  color: #92400e;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.rank-save-actions {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+@media (min-width: 600px) {
+  .rank-save-actions {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.rank-save-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 3px;
+  min-height: 58px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1.5px solid transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 120ms var(--ease-out), opacity 140ms var(--ease-out);
+}
+
+.rank-save-btn__title {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.rank-save-btn__sub {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+  opacity: 0.92;
+}
+
+.rank-save-btn--force {
+  background: #b91c1c;
+  color: #ffffff;
+}
+
+.rank-save-btn--force:hover {
+  background: #991b1b;
+}
+
+.rank-save-btn--exceptions {
+  background: var(--brand-blue);
+  color: #ffffff;
+}
+
+.rank-save-btn--exceptions:hover {
+  background: #1d4ed8;
+}
+
+/* Modal de Confirmação de Remoção de Permissões / Exceções */
+.qg-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(15, 23, 42, 0.62);
+  backdrop-filter: blur(3px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 12px;
+}
+
+.qg-modal-backdrop[hidden] {
+  display: none !important;
+}
+
+@media (min-width: 600px) {
+  .qg-modal-backdrop {
+    align-items: center;
+    padding: 24px;
+  }
+}
+
+.qg-modal-card {
+  width: 100%;
+  max-width: 640px;
+  max-height: 88vh;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-float);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.qg-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px;
+  border-bottom: 1px solid var(--border-hairline);
+  background: #fffbeb;
+}
+
+.qg-modal-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 700;
+  color: #92400e;
+}
+
+.qg-modal-subtitle {
+  margin: 4px 0 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: #78350f;
+  line-height: 1.4;
+}
+
+.qg-modal-body {
+  padding: 16px 18px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.qg-modal-bulk-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.removal-review-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.removal-review-row {
+  padding: 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.removal-review-row__info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.removal-review-row__user {
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.removal-review-row__perm {
+  font-size: 13px;
+  font-weight: 600;
+  color: #b91c1c;
+}
+
+.removal-review-row__origin {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.removal-choice-group {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.removal-choice-btn {
+  min-height: 44px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--border-hairline);
+  background: #ffffff;
+  color: var(--text-primary);
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 140ms var(--ease-out), border-color 140ms var(--ease-out);
+}
+
+.removal-choice-btn.is-remove.is-active {
+  background: #fef2f2;
+  border-color: #dc2626;
+  color: #b91c1c;
+}
+
+.removal-choice-btn.is-keep.is-active {
+  background: #ecfdf5;
+  border-color: #059669;
+  color: #047857;
+}
+
+.qg-modal-footer {
+  padding: 14px 18px;
+  border-top: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.qg-modal-footer .btn {
+  flex: 1 1 160px;
+}
+

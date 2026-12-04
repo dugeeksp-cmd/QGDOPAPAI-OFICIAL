@@ -1,6 +1,6 @@
 <?php
 /**
- * QG do Papai — Endpoint Leve de Logs (.txt) (versao_v2.0)
+ * QG do Papai — Endpoint Leve de Logs (.txt) (versao_v2.1)
  *
  * Grava arquivos .txt do log de validação dentro de ../../assets/logs/
  * quando hospedado em servidor PHP (qgdopapai.com.br).
@@ -47,8 +47,8 @@ $content = is_array($parsed)
     ? (string) ($parsed['content'] ?? '')
     : (string) ($_POST['content'] ?? '');
 $version = is_array($parsed)
-    ? (string) ($parsed['version'] ?? 'versao_v2.0')
-    : (string) ($_POST['version'] ?? 'versao_v2.0');
+    ? (string) ($parsed['version'] ?? 'versao_v2.1')
+    : (string) ($_POST['version'] ?? 'versao_v2.1');
 
 $content = trim($content);
 if ($content === '') {
@@ -69,7 +69,7 @@ if ($realLogsDir === false) {
     respondJson(500, ['ok' => false, 'error' => 'Pasta assets/logs indisponível.']);
 }
 
-$safeVersion = preg_replace('/[^a-zA-Z0-9_.-]/', '_', $version) ?? 'versao_v2.0';
+$safeVersion = preg_replace('/[^a-zA-Z0-9_.-]/', '_', $version) ?? 'versao_v2.1';
 $fileName = 'log_' . $safeVersion . '_' . date('Ymd_His') . '.txt';
 $targetPath = $realLogsDir . DIRECTORY_SEPARATOR . $fileName;
 

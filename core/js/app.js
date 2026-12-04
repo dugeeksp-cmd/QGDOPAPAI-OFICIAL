@@ -1,5 +1,5 @@
 /**
- * QG do Papai — Controladores de Interface do Hub Central (versao_v2.0 · Vanilla JS)
+ * QG do Papai — Controladores de Interface do Hub Central (versao_v2.1 · Vanilla JS)
  *
  * Toda persistência do Hub passa por window.QGDataService (core/js/firebase-service.js),
  * enquanto o módulo de chat isolado usa ./modulos/chat/ e window.QGChatRepository.
@@ -54,12 +54,13 @@
   function getRankClass(rank) {
     const map = {
       General: 'rank-tag--general',
+      Coronel: 'rank-tag--tenente',
       Tenente: 'rank-tag--tenente',
       'Capitão': 'rank-tag--capitao',
       Soldado: 'rank-tag--soldado',
       Recruta: 'rank-tag--recruta',
     };
-    return map[rank] || 'rank-tag--recruta';
+    return map[rank] || 'rank-tag--capitao';
   }
 
   function getDefaultEmojiForUser(user) {
@@ -296,35 +297,57 @@
   }
 
   // =========================================================================
-  // Helper Global: Módulos em Desenvolvimento / Liberados Oficialmente
+  // Helper Global: Módulos do QG (Liberados ou Modo Desenvolvedor) + Aviso Amigável
   // =========================================================================
-  function renderDevModulesSection(service, config, sectionEl, bannerEl, gridEl, shouldDisplay) {
+  function renderDevModulesSection(service, config, sectionEl, bannerEl, gridEl, shouldDisplay, userObj, infoEls) {
     if (!sectionEl || !gridEl) return;
     if (!shouldDisplay) {
       sectionEl.hidden = true;
+      if (infoEls && infoEls.cardEl) infoEls.cardEl.hidden = true;
       return;
     }
 
     const devOn = Boolean(config && config.developerMode);
     const official = (config && config.officialModules) || {};
+    const stages = (config && config.moduleStages) || {};
     const catalog = Array.isArray(service.devModulesCatalog) ? service.devModulesCatalog : [];
+    const userPerms = (userObj && userObj.permissions) || {};
+    const isAdminMaster = Boolean(userObj && (userObj.rank === 'General' || userObj.profileKind === 'papai'));
+
     const visibleModules = catalog.filter(function (mod) {
-      return devOn || Boolean(official[mod.key]);
+      if (!(devOn || Boolean(official[mod.key]))) return false;
+      if (mod.key === 'jogos' && !isAdminMaster && userObj && userPerms.jogos === false) {
+        return false;
+      }
+      return true;
     });
 
     if (visibleModules.length === 0) {
       sectionEl.hidden = true;
+      if (infoEls && infoEls.cardEl) infoEls.cardEl.hidden = true;
       return;
     }
 
     sectionEl.hidden = false;
     if (bannerEl) bannerEl.hidden = !devOn;
 
+    if (infoEls && infoEls.closeBtn && infoEls.cardEl && infoEls.cardEl.dataset.boundClose !== '1') {
+      infoEls.cardEl.dataset.boundClose = '1';
+      infoEls.closeBtn.addEventListener('click', function () {
+        infoEls.cardEl.hidden = true;
+        gridEl.querySelectorAll('.admin-module-btn').forEach(function (b) {
+          b.classList.remove('is-selected');
+        });
+      });
+    }
+
     gridEl.innerHTML = '';
     visibleModules.forEach(function (mod) {
+      const stageLabel = stages[mod.key] || mod.defaultStage || 'Em desenvolvimento';
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'admin-module-btn tactile';
+      btn.dataset.moduleKey = mod.key;
       btn.innerHTML =
         '<span class="admin-module-btn__icon" aria-hidden="true">' +
         escapeHtml(mod.icon) +
@@ -333,13 +356,32 @@
         escapeHtml(mod.label) +
         '</span>' +
         '<span class="admin-module-btn__sub">' +
-        escapeHtml(devOn && !official[mod.key] ? 'Em teste · Modo Desenvolvedor' : mod.sub) +
+        escapeHtml(devOn && !official[mod.key] ? 'Em teste · ' + stageLabel : mod.sub) +
         '</span>';
       btn.addEventListener('click', function () {
+        gridEl.querySelectorAll('.admin-module-btn').forEach(function (b) {
+          b.classList.toggle('is-selected', b.dataset.moduleKey === mod.key);
+        });
+        if (infoEls && infoEls.cardEl) {
+          if (infoEls.iconEl) infoEls.iconEl.textContent = mod.icon;
+          if (infoEls.titleEl) infoEls.titleEl.textContent = mod.label;
+          if (infoEls.tagEl) {
+            infoEls.tagEl.textContent =
+              devOn && !official[mod.key]
+                ? 'Em teste · Modo Desenvolvedor (' + stageLabel + ')'
+                : 'Em breve no QG · ' + stageLabel;
+          }
+          if (infoEls.textEl) {
+            infoEls.textEl.textContent =
+              mod.userDesc ||
+              'Em breve no QG! O módulo ' + mod.label + ' está sendo preparado para a família.';
+          }
+          infoEls.cardEl.hidden = false;
+          infoEls.cardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          return;
+        }
         showToast(
-          devOn && !official[mod.key]
-            ? 'Módulo ' + mod.label + ' em teste (Modo Desenvolvedor).'
-            : 'Módulo ' + mod.label + ' liberado no QG.',
+          mod.userDesc || 'Em breve! O módulo ' + mod.label + ' estará disponível aqui no QG.',
           'success'
         );
       });
@@ -1371,60 +1413,34 @@
     const devModulesSection = document.getElementById('lobby-dev-modules-section');
     const devModeBanner = document.getElementById('lobby-dev-mode-banner');
     const devModulesGrid = document.getElementById('lobby-dev-modules-grid');
+    const lobbyModuleInfoEls = {
+      cardEl: document.getElementById('lobby-module-info-card'),
+      iconEl: document.getElementById('lobby-module-info-icon'),
+      titleEl: document.getElementById('lobby-module-info-title'),
+      tagEl: document.getElementById('lobby-module-info-tag'),
+      textEl: document.getElementById('lobby-module-info-text'),
+      closeBtn: document.getElementById('lobby-module-info-close'),
+    };
 
     const meetBanner = document.getElementById('lobby-meet-banner');
     const meetSubtitle = document.getElementById('lobby-meet-subtitle');
     const shortcutsRow = document.getElementById('lobby-shortcuts-row');
     const chatLink = document.getElementById('lobby-chat-link');
-    const jogosLink = document.getElementById('lobby-jogos-link');
     const dailyMissionEl = document.getElementById('lobby-daily-mission');
     const callPapaiBtn = document.getElementById('lobby-call-papai-btn');
-
-    const chatRoomsController = bindChatRoomsSection(service, {
-      cardEl: document.getElementById('lobby-chat-rooms-card'),
-      activeContainer: document.getElementById('lobby-active-chat-rooms'),
-      fixedContainer: document.getElementById('lobby-fixed-chat-rooms'),
-      previewEl: document.getElementById('lobby-chat-room-preview'),
-      openCreateBtn: document.getElementById('btn-lobby-open-create-room'),
-      createLayer: document.getElementById('lobby-create-room-layer'),
-      createForm: document.getElementById('lobby-create-room-form'),
-      roomNameInput: document.getElementById('lobby-room-name-input'),
-      privateCheck: document.getElementById('lobby-room-private-check'),
-      membersWrap: document.getElementById('lobby-room-members-wrap'),
-      membersGrid: document.getElementById('lobby-room-members-grid'),
-      cancelCreateBtn: document.getElementById('btn-lobby-cancel-create-room'),
-    });
-
-    const brawlPassCard = document.getElementById('lobby-brawl-pass-card');
-    const brawlPassForm = document.getElementById('lobby-brawl-pass-form');
-    const brawlPassInput = document.getElementById('lobby-brawl-pass-input');
-
-    const invitesCard = document.getElementById('lobby-invites-card');
-    const createInviteForm = document.getElementById('lobby-create-invite-form');
-    const inviteGuestHintInput = document.getElementById('invite-guest-hint');
-    const latestInviteBox = document.getElementById('latest-invite-box');
-    const latestInviteCode = document.getElementById('latest-invite-code');
-    const btnCopyInviteLink = document.getElementById('btn-copy-invite-link');
-    const linkTestInvite = document.getElementById('link-test-invite');
-    const myInvitesListEl = document.getElementById('lobby-my-invites-list');
 
     const approvalsCard = document.getElementById('lobby-approvals-card');
     const approvalsSubtitle = document.getElementById('lobby-approvals-subtitle');
     const approvalsListEl = document.getElementById('lobby-approvals-list');
 
     const quickControlsCard = document.getElementById('lobby-quick-controls-card');
-    const quickMeetWrap = document.getElementById('lobby-quick-meet-wrap');
-    const quickMeetActiveInput = document.getElementById('lobby-quick-meet-active');
     const quickMissionForm = document.getElementById('lobby-quick-mission-form');
     const quickMissionInput = document.getElementById('lobby-quick-mission-input');
 
     let currentUser = null;
     let currentUsers = [];
-    let currentInvites = [];
     let currentDefaultGallery = [];
-    let currentChatRooms = [];
     let currentConfig = null;
-    let latestInviteUrl = '';
 
     const editProfileController = bindProfileEditLayer(
       service,
@@ -1469,60 +1485,6 @@
         service.setSessionUserId('');
         global.location.href = 'index.html';
       });
-    }
-
-    function renderInvitesSection() {
-      if (!invitesCard || !currentUser) return;
-      const isPapai = currentUser.rank === 'General' || currentUser.profileKind === 'papai';
-      const perms = currentUser.permissions || {};
-      const canInvite = isPapai || Boolean(perms.inviteUsers);
-
-      invitesCard.hidden = !canInvite;
-      if (!canInvite || !myInvitesListEl) return;
-
-      const mine = (currentInvites || [])
-        .filter(function (inv) {
-          if (inv.createdByUserId && inv.createdByUserId === currentUser.id) return true;
-          if (currentUser.profileKind === 'miguel' || currentUser.profileKind === 'sophia') {
-            return inv.createdByKind === currentUser.profileKind;
-          }
-          return inv.createdByName === currentUser.displayName;
-        })
-        .slice()
-        .reverse();
-
-      if (mine.length === 0) {
-        myInvitesListEl.innerHTML =
-          '<p style="margin:0;font-size:13px;color:var(--text-muted);">Você ainda não gerou convites.</p>';
-        return;
-      }
-
-      myInvitesListEl.innerHTML = mine
-        .map(function (inv) {
-          const st = formatInviteStatus(inv.status);
-          return (
-            '<div class="invite-row">' +
-            '  <div class="invite-row__head">' +
-            '    <strong style="font-family:var(--font-mono);">' +
-            escapeHtml(inv.code) +
-            '</strong>' +
-            '    <span class="invite-status-text ' +
-            st.cls +
-            '">' +
-            escapeHtml(st.text) +
-            '</span>' +
-            '  </div>' +
-            '  <span style="font-size:13px;color:var(--text-secondary);">' +
-            (inv.registeredDisplayName
-              ? 'Convidado: ' + escapeHtml(inv.registeredDisplayName)
-              : inv.guestHintName
-              ? 'Para: ' + escapeHtml(inv.guestHintName)
-              : 'Convite aberto') +
-            '</span>' +
-            '</div>'
-          );
-        })
-        .join('');
     }
 
     function renderApprovalsSection() {
@@ -1621,18 +1583,50 @@
       if (!quickControlsCard || !currentUser || !currentConfig) return;
       const isPapai = currentUser.rank === 'General' || currentUser.profileKind === 'papai';
       const perms = currentUser.permissions || {};
-      const canMeet = !isPapai && Boolean(perms.toggleMeet);
       const canMission = !isPapai && Boolean(perms.editMission);
 
-      quickControlsCard.hidden = !canMeet && !canMission;
-      if (quickMeetWrap) quickMeetWrap.hidden = !canMeet;
+      quickControlsCard.hidden = !canMission;
       if (quickMissionForm) quickMissionForm.hidden = !canMission;
-
-      if (quickMeetActiveInput) {
-        quickMeetActiveInput.checked = Boolean(currentConfig.meetActive);
-      }
       if (quickMissionInput && document.activeElement !== quickMissionInput) {
         quickMissionInput.value = currentConfig.dailyMission || '';
+      }
+    }
+
+    function syncLobbyMeetDisplay() {
+      if (!currentConfig || !currentUser) return;
+      const perms = currentUser.permissions || {};
+      const isPapai = currentUser.rank === 'General' || currentUser.profileKind === 'papai';
+      const canToggleMeet = isPapai || Boolean(perms.toggleMeet);
+      const allowChat = isPapai || perms.chat !== false;
+
+      if (meetCompactBtn) {
+        meetCompactBtn.hidden = !canToggleMeet;
+        if (canToggleMeet) {
+          directMeetController.sync(currentConfig);
+        } else {
+          directMeetController.setOpen(false);
+        }
+      }
+
+      const showUserMeet = !canToggleMeet && Boolean(currentConfig.meetActive);
+      if (meetBanner) {
+        meetBanner.hidden = !showUserMeet;
+        if (showUserMeet) {
+          meetBanner.href = sanitizeSafeUrl(currentConfig.meetUrl) || 'https://meet.google.com/new';
+          if (meetSubtitle) meetSubtitle.textContent = 'Papai tá ON · Entrar';
+        }
+      }
+
+      if (chatLink) {
+        chatLink.hidden = !allowChat;
+        chatLink.href = './modulos/chat/chat.html';
+      }
+
+      if (shortcutsRow) {
+        const meetVisible = canToggleMeet || showUserMeet;
+        const visibleCount = (meetVisible ? 1 : 0) + (allowChat ? 1 : 0);
+        shortcutsRow.hidden = visibleCount === 0;
+        shortcutsRow.classList.toggle('shortcuts-row--single', visibleCount === 1);
       }
     }
 
@@ -1686,39 +1680,10 @@
         }
       }
 
-      const allowChat = isPapai || perms.chat !== false;
-      const allowJogos = isPapai || perms.jogos !== false;
-
-      if (chatLink) {
-        chatLink.hidden = !allowChat;
-        chatLink.href = './modulos/chat/chat.html';
-      }
-      if (jogosLink) {
-        jogosLink.hidden = !allowJogos;
-        jogosLink.href =
-          'https://jogos.qgdopapai.com.br?uid=' +
-          encodeURIComponent(currentUser.id) +
-          '&rank=' +
-          encodeURIComponent(currentUser.rank);
-      }
-      if (shortcutsRow) {
-        shortcutsRow.hidden = !isPapai && !allowChat && !allowJogos;
-        shortcutsRow.classList.toggle('shortcuts-row--three', Boolean(isPapai && (allowChat || allowJogos)));
-      }
-
       if (callPapaiBtn) {
         callPapaiBtn.hidden = isPapai;
       }
 
-      if (brawlPassCard) {
-        const allowBrawlConfig = isPapai || Boolean(perms.configBrawlPassword);
-        brawlPassCard.hidden = !allowBrawlConfig;
-        if (allowBrawlConfig && brawlPassInput && document.activeElement !== brawlPassInput) {
-          brawlPassInput.value = currentUser.brawlPassword || '';
-        }
-      }
-
-      renderInvitesSection();
       renderApprovalsSection();
       renderQuickControls();
       syncLobbyMeetDisplay();
@@ -1728,67 +1693,12 @@
         devModulesSection,
         devModeBanner,
         devModulesGrid,
-        Boolean(currentUser && !isPapai)
+        Boolean(currentUser && !isPapai),
+        currentUser,
+        lobbyModuleInfoEls
       );
       editProfileController.refresh();
       lobbyGalleryController.refresh();
-      chatRoomsController.render(currentChatRooms, currentUser, currentUsers);
-    }
-
-    function syncLobbyMeetDisplay() {
-      if (!currentConfig) return;
-      const isPapai = currentUser && (currentUser.rank === 'General' || currentUser.profileKind === 'papai');
-
-      if (meetCompactBtn) {
-        meetCompactBtn.hidden = !isPapai;
-        if (isPapai) {
-          directMeetController.sync(currentConfig);
-        } else {
-          directMeetController.setOpen(false);
-        }
-      }
-
-      if (meetBanner) {
-        const showUserMeet = Boolean(currentUser) && !isPapai && Boolean(currentConfig.meetActive);
-        meetBanner.hidden = !showUserMeet;
-        meetBanner.classList.remove('meet-banner--standby');
-        if (showUserMeet) {
-          meetBanner.href = sanitizeSafeUrl(currentConfig.meetUrl) || 'https://meet.google.com/new';
-          if (meetSubtitle) meetSubtitle.textContent = 'Toque para entrar na sala de vídeo da família';
-        }
-      }
-    }
-
-    if (brawlPassInput) {
-      brawlPassInput.addEventListener('input', function () {
-        brawlPassInput.value = brawlPassInput.value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 4);
-      });
-    }
-
-    if (brawlPassForm) {
-      brawlPassForm.addEventListener('submit', async function (event) {
-        event.preventDefault();
-        if (!currentUser) return;
-        const code = String(brawlPassInput ? brawlPassInput.value : '')
-          .trim()
-          .toUpperCase();
-        if (!/^[A-Z0-9]{4}$/.test(code)) {
-          showToast('Use exatamente 4 letras ou números na senha Brawl Stars.', 'error');
-          return;
-        }
-        await service.updateUser(currentUser.id, { brawlPassword: code });
-        showToast('Senha Brawl Stars (' + code + ') salva!', 'success');
-      });
-    }
-
-    if (quickMeetActiveInput) {
-      quickMeetActiveInput.addEventListener('change', async function () {
-        await service.saveGlobalConfig({ meetActive: quickMeetActiveInput.checked });
-        showToast(
-          quickMeetActiveInput.checked ? 'Google Meet ativado!' : 'Google Meet desativado.',
-          'success'
-        );
-      });
     }
 
     if (quickMissionForm) {
@@ -1798,40 +1708,6 @@
         if (!txt) return;
         await service.saveGlobalConfig({ dailyMission: txt });
         showToast('Missão do Dia atualizada!', 'success');
-      });
-    }
-
-    if (createInviteForm) {
-      createInviteForm.addEventListener('submit', async function (event) {
-        event.preventDefault();
-        if (!currentUser) return;
-        const invite = await service.createInvite({
-          createdByUserId: currentUser.id,
-          createdByKind: currentUser.profileKind,
-          createdByName: currentUser.displayName,
-          guestHintName: inviteGuestHintInput ? inviteGuestHintInput.value : '',
-        });
-        if (inviteGuestHintInput) inviteGuestHintInput.value = '';
-        if (latestInviteBox && latestInviteCode && linkTestInvite) {
-          latestInviteCode.textContent = invite.code;
-          latestInviteUrl = 'index.html?convite=' + encodeURIComponent(invite.code);
-          linkTestInvite.href = latestInviteUrl;
-          latestInviteBox.hidden = false;
-        }
-        showToast('Convite ' + invite.code + ' gerado!', 'success');
-      });
-    }
-
-    if (btnCopyInviteLink) {
-      btnCopyInviteLink.addEventListener('click', async function () {
-        if (!latestInviteUrl) return;
-        const fullUrl = new URL(latestInviteUrl, global.location.href).href;
-        try {
-          await navigator.clipboard.writeText(fullUrl);
-          showToast('Link de convite copiado!', 'success');
-        } catch (err) {
-          showToast('Código: ' + (latestInviteCode ? latestInviteCode.textContent : ''), 'success');
-        }
       });
     }
 
@@ -1861,7 +1737,9 @@
         devModulesSection,
         devModeBanner,
         devModulesGrid,
-        Boolean(currentUser && !isPapai)
+        Boolean(currentUser && !isPapai),
+        currentUser,
+        lobbyModuleInfoEls
       );
     });
 
@@ -1875,32 +1753,15 @@
       editProfileController.refresh();
     });
 
-    const lobbyChatRepo = global.QGChatRepository;
-    if (lobbyChatRepo && typeof lobbyChatRepo.subscribeRooms === 'function') {
-      lobbyChatRepo.subscribeRooms(function (rooms) {
-        currentChatRooms = rooms || [];
-        chatRoomsController.render(currentChatRooms, currentUser, currentUsers);
-      });
-    } else {
-      service.subscribeToChatRooms(function (rooms) {
-        currentChatRooms = rooms || [];
-        chatRoomsController.render(currentChatRooms, currentUser, currentUsers);
-      });
-    }
-
     service.subscribeToMediaLibrary(function () {
       lobbyGalleryController.refresh();
     });
+    const lobbyChatRepo = global.QGChatRepository;
     if (lobbyChatRepo && typeof lobbyChatRepo.subscribeMediaMeta === 'function') {
       lobbyChatRepo.subscribeMediaMeta(function () {
         lobbyGalleryController.refresh();
       });
     }
-
-    service.subscribeToInvites(function (invites) {
-      currentInvites = invites || [];
-      renderInvitesSection();
-    });
   }
 
   // =========================================================================
@@ -2013,6 +1874,7 @@
     const LOAD_MORE_BATCH = 5;
     let currentConfig = null;
     let currentUsers = [];
+    let currentRanks = Array.isArray(service.ranks) ? service.ranks.slice() : [];
     let currentDefaultGallery = [];
     let extraVisibleCount = 0;
     let selectedKind = 'outro';
@@ -2020,6 +1882,32 @@
     let displayNameManuallyEdited = false;
     let pendingDeleteUserId = null;
     const revealedPasswords = new Set();
+
+    const btnToggleNewRank = document.getElementById('btn-toggle-new-rank');
+    const newRankDrawer = document.getElementById('new-rank-drawer');
+    const newRankNameInput = document.getElementById('new-rank-name');
+    const newRankCopyFromSelect = document.getElementById('new-rank-copy-from');
+    const btnCreateRank = document.getElementById('btn-create-rank');
+    const btnCancelNewRank = document.getElementById('btn-cancel-new-rank');
+    const rankEditorSelect = document.getElementById('rank-editor-select');
+    const rankExceptionsSummaryEl = document.getElementById('rank-exceptions-summary');
+    const rankPermissionsListEl = document.getElementById('rank-permissions-list');
+    const btnRankForceSave = document.getElementById('btn-rank-force-save');
+    const btnRankSaveExceptions = document.getElementById('btn-rank-save-exceptions');
+
+    const rankRemovalModal = document.getElementById('rank-removal-modal');
+    const rankRemovalModalSubtitle = document.getElementById('rank-removal-modal-subtitle');
+    const rankRemovalModalList = document.getElementById('rank-removal-modal-list');
+    const btnRankModalClose = document.getElementById('btn-rank-modal-close');
+    const btnRankModalCancel = document.getElementById('btn-rank-modal-cancel');
+    const btnRankModalConfirm = document.getElementById('btn-rank-modal-confirm');
+    const btnRankBulkRemove = document.getElementById('btn-rank-bulk-remove');
+    const btnRankBulkKeep = document.getElementById('btn-rank-bulk-keep');
+
+    let selectedRankId = 'Tenente';
+    let rankDraftPermissions = service.getDefaultPermissionsForRank('Tenente');
+    let hasUserEditedRankDraft = false;
+    let pendingRemovalReview = null;
 
     const papaiDirectMeetController = bindDirectMeetAdminBlock(service, {
       compactBtn: document.getElementById('papai-meet-compact-btn'),
@@ -2138,12 +2026,162 @@
       });
     }
 
-    document.querySelectorAll('.js-admin-module-btn').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        const label = btn.getAttribute('data-module-label') || btn.textContent.trim();
-        showToast('Módulo ' + label + ' pronto na estrutura inicial da Administração.', 'success');
+    const adminModulesGrid = document.getElementById('admin-modules-grid');
+    const adminModuleDetailDrawer = document.getElementById('admin-module-detail-drawer');
+    const adminModuleDetailIcon = document.getElementById('admin-module-detail-icon');
+    const adminModuleDetailTitle = document.getElementById('admin-module-detail-title');
+    const adminModuleDetailStageBadge = document.getElementById('admin-module-detail-stage-badge');
+    const adminModuleDetailClose = document.getElementById('admin-module-detail-close');
+    const adminModuleDetailDesc = document.getElementById('admin-module-detail-desc');
+    const adminModuleStageSelect = document.getElementById('admin-module-stage-select');
+    const adminModuleActiveToggle = document.getElementById('admin-module-active-toggle');
+    const adminModuleActiveLabel = document.getElementById('admin-module-active-label');
+    const adminModuleValidationLink = document.getElementById('admin-module-validation-link');
+    let selectedAdminModuleKey = null;
+
+    function syncAdminModuleDetailDrawer(config) {
+      if (!adminModuleDetailDrawer) return;
+      const catalog = Array.isArray(service.devModulesCatalog) ? service.devModulesCatalog : [];
+      const mod = catalog.find(function (m) { return m.key === selectedAdminModuleKey; }) || null;
+      if (!mod) {
+        adminModuleDetailDrawer.hidden = true;
+        return;
+      }
+
+      const cfg = config || currentConfig || {};
+      const official = cfg.officialModules || {};
+      const stages = cfg.moduleStages || {};
+      const isActive = Boolean(official[mod.key]);
+      const currentStage = stages[mod.key] || mod.defaultStage || 'Em desenvolvimento';
+      const stageOptions = Array.isArray(service.moduleStageOptions)
+        ? service.moduleStageOptions
+        : ['Ideia futura', 'Em desenvolvimento', 'Pronto para ativar', 'Em validação', 'Ativo no QG'];
+
+      adminModuleDetailDrawer.hidden = false;
+      if (adminModuleDetailIcon) adminModuleDetailIcon.textContent = mod.icon;
+      if (adminModuleDetailTitle) adminModuleDetailTitle.textContent = mod.label;
+      if (adminModuleDetailStageBadge) adminModuleDetailStageBadge.textContent = 'Estágio: ' + currentStage;
+      if (adminModuleDetailDesc) {
+        adminModuleDetailDesc.textContent = mod.adminDesc || mod.sub || '';
+      }
+
+      if (adminModuleStageSelect) {
+        adminModuleStageSelect.innerHTML = '';
+        stageOptions.forEach(function (st) {
+          const opt = document.createElement('option');
+          opt.value = st;
+          opt.textContent = st;
+          adminModuleStageSelect.appendChild(opt);
+        });
+        if (stageOptions.indexOf(currentStage) === -1) {
+          const customOpt = document.createElement('option');
+          customOpt.value = currentStage;
+          customOpt.textContent = currentStage;
+          adminModuleStageSelect.appendChild(customOpt);
+        }
+        adminModuleStageSelect.value = currentStage;
+      }
+
+      if (adminModuleActiveToggle) {
+        adminModuleActiveToggle.checked = isActive;
+      }
+      if (adminModuleActiveLabel) {
+        adminModuleActiveLabel.textContent = isActive
+          ? 'Ativado · Visível no perfil dos usuários'
+          : 'Desativado · Oculto para os usuários (visível só no Modo Desenvolvedor)';
+      }
+
+      if (adminModuleValidationLink) {
+        const subParam = mod.validationSubGroup || 'v2_modulos_qg';
+        const itemParam = mod.validationItemId || '';
+        adminModuleValidationLink.href =
+          'validacao.html?ver=versao_2_0&sub=' +
+          encodeURIComponent(subParam) +
+          (itemParam ? '&item=' + encodeURIComponent(itemParam) : '');
+      }
+    }
+
+    function renderAdminModulesPanel(config) {
+      if (!adminModulesGrid) return;
+      const cfg = config || currentConfig || {};
+      const official = cfg.officialModules || {};
+      const stages = cfg.moduleStages || {};
+      const catalog = Array.isArray(service.devModulesCatalog) ? service.devModulesCatalog : [];
+
+      adminModulesGrid.innerHTML = '';
+      catalog.forEach(function (mod) {
+        const isActive = Boolean(official[mod.key]);
+        const stageLabel = stages[mod.key] || mod.defaultStage || 'Em desenvolvimento';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className =
+          'admin-module-btn tactile' + (selectedAdminModuleKey === mod.key ? ' is-selected' : '');
+        btn.innerHTML =
+          '<div class="admin-module-btn__top">' +
+          '  <span class="admin-module-btn__icon" aria-hidden="true">' +
+          escapeHtml(mod.icon) +
+          '  </span>' +
+          '  <span class="admin-module-btn__badge ' +
+          (isActive ? 'is-active' : 'is-inactive') +
+          '">' +
+          (isActive ? 'Ativo' : 'Oculto') +
+          '  </span>' +
+          '</div>' +
+          '<span class="admin-module-btn__title">' +
+          escapeHtml(mod.label) +
+          '</span>' +
+          '<span class="admin-module-btn__sub">' +
+          escapeHtml(stageLabel) +
+          '</span>';
+
+        btn.addEventListener('click', function () {
+          selectedAdminModuleKey = selectedAdminModuleKey === mod.key ? null : mod.key;
+          renderAdminModulesPanel(currentConfig);
+          if (selectedAdminModuleKey && adminModuleDetailDrawer) {
+            adminModuleDetailDrawer.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+        });
+        adminModulesGrid.appendChild(btn);
       });
-    });
+
+      syncAdminModuleDetailDrawer(cfg);
+    }
+
+    if (adminModuleDetailClose) {
+      adminModuleDetailClose.addEventListener('click', function () {
+        selectedAdminModuleKey = null;
+        renderAdminModulesPanel(currentConfig);
+      });
+    }
+
+    if (adminModuleStageSelect) {
+      adminModuleStageSelect.addEventListener('change', async function () {
+        if (!selectedAdminModuleKey) return;
+        const cfg = await service.getGlobalConfig();
+        const nextStages = Object.assign({}, cfg.moduleStages || {});
+        nextStages[selectedAdminModuleKey] = adminModuleStageSelect.value;
+        await service.saveGlobalConfig({ moduleStages: nextStages });
+        showToast('Estágio do módulo atualizado para "' + adminModuleStageSelect.value + '".', 'success');
+      });
+    }
+
+    if (adminModuleActiveToggle) {
+      adminModuleActiveToggle.addEventListener('change', async function () {
+        if (!selectedAdminModuleKey) return;
+        const cfg = await service.getGlobalConfig();
+        const nextOfficial = Object.assign({}, cfg.officialModules || {});
+        nextOfficial[selectedAdminModuleKey] = Boolean(adminModuleActiveToggle.checked);
+        await service.saveGlobalConfig({ officialModules: nextOfficial });
+        showToast(
+          adminModuleActiveToggle.checked
+            ? 'Módulo ativado e visível para os usuários!'
+            : 'Módulo desativado e oculto dos usuários.',
+          'success'
+        );
+      });
+    }
+
+    renderAdminModulesPanel(currentConfig);
 
     switchAdminSection('users');
 
@@ -2157,9 +2195,11 @@
     function renderPermissionsCheckboxes() {
       if (!permissionsListEl) return;
       const catalog = Array.isArray(service.permissionsCatalog) ? service.permissionsCatalog : [];
-      const isGeneral = selectedKind === 'papai' || (rankSelect && rankSelect.value === 'General');
+      const activeRank = rankSelect ? rankSelect.value : 'Recruta';
+      const isGeneral = selectedKind === 'papai' || activeRank === 'General';
+      const rankDefaults = service.getDefaultPermissionsForRank(activeRank);
       if (permissionsRankHint && rankSelect) {
-        permissionsRankHint.textContent = 'Patente: ' + rankSelect.value;
+        permissionsRankHint.textContent = 'Patente: ' + activeRank;
       }
 
       permissionsListEl.innerHTML = '';
@@ -2170,11 +2210,21 @@
         const chk = document.createElement('input');
         chk.type = 'checkbox';
         chk.dataset.permKey = permItem.key;
-        chk.checked = isGeneral ? true : Boolean(formPermissions[permItem.key]);
-        chk.disabled = isGeneral;
+        chk.checked = Boolean(formPermissions[permItem.key]);
+        chk.disabled = selectedKind === 'papai';
+
+        const excTag = document.createElement('span');
+        excTag.className = 'perm-exception-tag';
+        excTag.textContent = 'Exceção';
+        excTag.hidden =
+          selectedKind === 'papai' ||
+          Boolean(chk.checked) === Boolean(rankDefaults && rankDefaults[permItem.key]);
 
         chk.addEventListener('change', function () {
           formPermissions[permItem.key] = chk.checked;
+          excTag.hidden =
+            selectedKind === 'papai' ||
+            Boolean(chk.checked) === Boolean(rankDefaults && rankDefaults[permItem.key]);
           if (permItem.key === 'approvePending') {
             syncResponsibleVisibility();
           }
@@ -2185,6 +2235,7 @@
 
         lbl.appendChild(chk);
         lbl.appendChild(span);
+        lbl.appendChild(excTag);
         permissionsListEl.appendChild(lbl);
       });
 
@@ -2194,13 +2245,14 @@
 
     function populateRankOptions(kind, selectedRank) {
       if (!rankSelect) return;
+      const availableRanks = (currentRanks && currentRanks.length ? currentRanks : service.ranks) || [];
       let options = [];
       if (kind === 'papai') {
         options = ['General'];
-      } else if (kind === 'miguel' || kind === 'sophia') {
-        options = ['Tenente', 'Capitão'];
       } else {
-        options = ['Soldado', 'Recruta'];
+        options = availableRanks
+          .filter(function (r) { return r.id !== 'General'; })
+          .map(function (r) { return r.id; });
       }
       if (selectedRank && options.indexOf(selectedRank) === -1) {
         options.push(selectedRank);
@@ -2408,6 +2460,7 @@
       renderHeroAndStatus(papaiUser, config);
       papaiDirectMeetController.sync(config);
       syncPreviewUserLink(config);
+      renderAdminModulesPanel(config);
 
       if (onlineStatusSelect) onlineStatusSelect.value = config.papaiOnlineStatus || 'online';
       if (meetActiveInput) {
@@ -2792,6 +2845,19 @@
           badgesWrap.appendChild(respSpan);
         }
 
+        const userExcKeys = user.permissionExceptions
+          ? Object.keys(user.permissionExceptions)
+          : [];
+        if (userExcKeys.length > 0) {
+          const excBadge = document.createElement('span');
+          excBadge.className = 'user-exceptions-tag';
+          excBadge.textContent =
+            '⚡ ' +
+            userExcKeys.length +
+            (userExcKeys.length === 1 ? ' exceção' : ' exceções');
+          badgesWrap.appendChild(excBadge);
+        }
+
         info.appendChild(nameH4);
         info.appendChild(metaP);
         info.appendChild(badgesWrap);
@@ -2894,10 +2960,448 @@
       }
 
       renderUsersList();
+      renderRankManagerUI();
       papaiEditProfileController.refresh();
       papaiGalleryController.refresh();
       refreshAdminChatRoomsMembers();
       refreshAdminGallerySelect();
+    });
+
+    // =========================================================================
+    // Gestão de Patentes, Dois Botões de Salvar & Modal de Remoção/Exceções
+    // =========================================================================
+    function getSelectedRankObj() {
+      return (
+        (currentRanks || []).find(function (r) { return r.id === selectedRankId; }) ||
+        (currentRanks && currentRanks[0]) ||
+        null
+      );
+    }
+
+    function renderRankExceptionsBanner() {
+      if (!rankExceptionsSummaryEl) return;
+      const rankObj = getSelectedRankObj();
+      if (!rankObj) {
+        rankExceptionsSummaryEl.className = 'rank-exceptions-banner is-clean';
+        rankExceptionsSummaryEl.textContent = 'Selecione uma patente para configurar.';
+        return;
+      }
+
+      const usersInRank = (currentUsers || []).filter(function (u) {
+        return u.rank === rankObj.id;
+      });
+      const usersWithExc = usersInRank.filter(function (u) {
+        return u.permissionExceptions && Object.keys(u.permissionExceptions).length > 0;
+      });
+
+      const generalNote =
+        rankObj.id === 'General'
+          ? ' (o acesso administrativo master do Papai permanece garantido).'
+          : '';
+
+      if (usersWithExc.length > 0) {
+        const namesSummary = usersWithExc
+          .map(function (u) {
+            const count = Object.keys(u.permissionExceptions || {}).length;
+            return u.displayName + ' (' + count + ')';
+          })
+          .join(', ');
+        rankExceptionsSummaryEl.className = 'rank-exceptions-banner';
+        rankExceptionsSummaryEl.textContent =
+          '⚡ ' +
+          usersInRank.length +
+          ' integrante(s) na patente ' +
+          rankObj.label +
+          ' · Exceções individuais ativas em: ' +
+          namesSummary +
+          generalNote;
+      } else {
+        rankExceptionsSummaryEl.className = 'rank-exceptions-banner is-clean';
+        rankExceptionsSummaryEl.textContent =
+          usersInRank.length === 0
+            ? 'Nenhum integrante cadastrado nesta patente ainda' + generalNote
+            : usersInRank.length +
+              ' integrante(s) na patente ' +
+              rankObj.label +
+              ' seguindo exatamente o padrão atual' +
+              generalNote;
+      }
+    }
+
+    function renderRankPermissionsEditorList() {
+      if (!rankPermissionsListEl) return;
+      const rankObj = getSelectedRankObj();
+      const catalog = Array.isArray(service.permissionsCatalog) ? service.permissionsCatalog : [];
+      const usersInRank = rankObj
+        ? (currentUsers || []).filter(function (u) { return u.rank === rankObj.id; })
+        : [];
+
+      rankPermissionsListEl.innerHTML = '';
+      catalog.forEach(function (permItem) {
+        const lbl = document.createElement('label');
+        lbl.className = 'perm-check perm-check--full';
+
+        const chk = document.createElement('input');
+        chk.type = 'checkbox';
+        chk.dataset.permKey = permItem.key;
+        chk.checked = Boolean(rankDraftPermissions && rankDraftPermissions[permItem.key]);
+
+        chk.addEventListener('change', function () {
+          rankDraftPermissions[permItem.key] = chk.checked;
+          hasUserEditedRankDraft = true;
+        });
+
+        const span = document.createElement('span');
+        span.textContent = permItem.label;
+
+        lbl.appendChild(chk);
+        lbl.appendChild(span);
+
+        const excCount = usersInRank.filter(function (u) {
+          return (
+            u.permissionExceptions &&
+            Object.prototype.hasOwnProperty.call(u.permissionExceptions, permItem.key)
+          );
+        }).length;
+        if (excCount > 0) {
+          const excTag = document.createElement('span');
+          excTag.className = 'perm-exception-tag';
+          excTag.textContent = excCount === 1 ? '1 exceção' : excCount + ' exceções';
+          lbl.appendChild(excTag);
+        }
+
+        rankPermissionsListEl.appendChild(lbl);
+      });
+    }
+
+    function renderRankManagerUI(resetDraft) {
+      if (!rankEditorSelect) return;
+      const ranksList = (currentRanks && currentRanks.length ? currentRanks : service.ranks) || [];
+      const exists = ranksList.some(function (r) { return r.id === selectedRankId; });
+      if (!exists && ranksList.length > 0) {
+        selectedRankId = ranksList[0].id;
+        resetDraft = true;
+      }
+
+      rankEditorSelect.innerHTML = '';
+      ranksList.forEach(function (r) {
+        const count = (currentUsers || []).filter(function (u) { return u.rank === r.id; }).length;
+        const opt = document.createElement('option');
+        opt.value = r.id;
+        opt.textContent = r.label + ' (' + count + (count === 1 ? ' usuário)' : ' usuários)');
+        rankEditorSelect.appendChild(opt);
+      });
+      rankEditorSelect.value = selectedRankId;
+
+      if (newRankCopyFromSelect) {
+        const prevCopy = newRankCopyFromSelect.value || 'Soldado';
+        newRankCopyFromSelect.innerHTML = '';
+        ranksList.forEach(function (r) {
+          const opt = document.createElement('option');
+          opt.value = r.id;
+          opt.textContent = r.label;
+          newRankCopyFromSelect.appendChild(opt);
+        });
+        if (ranksList.some(function (r) { return r.id === prevCopy; })) {
+          newRankCopyFromSelect.value = prevCopy;
+        }
+      }
+
+      if (resetDraft) {
+        const rankObj = getSelectedRankObj();
+        rankDraftPermissions = Object.assign(
+          {},
+          rankObj ? rankObj.permissions : service.getDefaultPermissionsForRank(selectedRankId)
+        );
+      }
+
+      renderRankExceptionsBanner();
+      renderRankPermissionsEditorList();
+    }
+
+    function closeRankRemovalModal() {
+      pendingRemovalReview = null;
+      if (rankRemovalModal) rankRemovalModal.hidden = true;
+      if (rankRemovalModalList) rankRemovalModalList.innerHTML = '';
+    }
+
+    function renderRankRemovalModalItems() {
+      if (!rankRemovalModalList || !pendingRemovalReview) return;
+      const occurrences = pendingRemovalReview.preview.affectedRemovals || [];
+      rankRemovalModalList.innerHTML = '';
+
+      occurrences.forEach(function (occ) {
+        const currentDecision = pendingRemovalReview.decisions[occ.occurrenceKey] || 'remove';
+
+        const row = document.createElement('div');
+        row.className = 'removal-review-row';
+
+        const info = document.createElement('div');
+        info.className = 'removal-review-row__info';
+
+        const userEl = document.createElement('strong');
+        userEl.className = 'removal-review-row__user';
+        userEl.textContent = occ.displayName + ' (@' + occ.username + ')';
+
+        const permEl = document.createElement('span');
+        permEl.className = 'removal-review-row__perm';
+        permEl.textContent = 'Permissão removida: ' + occ.permLabel;
+
+        const originEl = document.createElement('span');
+        originEl.className = 'removal-review-row__origin';
+        originEl.textContent = occ.isPreviousException
+          ? '⚡ O usuário possuía esta permissão por exceção individual anterior'
+          : '🎖️ O usuário possuía esta permissão pelo padrão anterior da patente';
+
+        info.appendChild(userEl);
+        info.appendChild(permEl);
+        info.appendChild(originEl);
+
+        const choices = document.createElement('div');
+        choices.className = 'removal-choice-group';
+
+        const btnRemove = document.createElement('button');
+        btnRemove.type = 'button';
+        btnRemove.className =
+          'removal-choice-btn is-remove tactile' + (currentDecision === 'remove' ? ' is-active' : '');
+        btnRemove.textContent = 'Remover permissão';
+        btnRemove.addEventListener('click', function () {
+          pendingRemovalReview.decisions[occ.occurrenceKey] = 'remove';
+          btnRemove.classList.add('is-active');
+          btnKeep.classList.remove('is-active');
+        });
+
+        const btnKeep = document.createElement('button');
+        btnKeep.type = 'button';
+        btnKeep.className =
+          'removal-choice-btn is-keep tactile' + (currentDecision === 'keep' ? ' is-active' : '');
+        btnKeep.textContent = 'Manter exceção';
+        btnKeep.addEventListener('click', function () {
+          pendingRemovalReview.decisions[occ.occurrenceKey] = 'keep';
+          btnKeep.classList.add('is-active');
+          btnRemove.classList.remove('is-active');
+        });
+
+        choices.appendChild(btnRemove);
+        choices.appendChild(btnKeep);
+
+        row.appendChild(info);
+        row.appendChild(choices);
+        rankRemovalModalList.appendChild(row);
+      });
+    }
+
+    function openRankRemovalModal(rankId, draftPerms, preview) {
+      const decisions = {};
+      (preview.affectedRemovals || []).forEach(function (occ) {
+        decisions[occ.occurrenceKey] = 'remove';
+      });
+      pendingRemovalReview = {
+        rankId: rankId,
+        draftPerms: Object.assign({}, draftPerms),
+        preview: preview,
+        decisions: decisions,
+      };
+
+      if (rankRemovalModalSubtitle) {
+        const count = (preview.affectedRemovals || []).length;
+        rankRemovalModalSubtitle.textContent =
+          'Patente ' +
+          preview.rank.label +
+          ': encontramos ' +
+          count +
+          (count === 1
+            ? ' permissão ativa em usuário que seria retirada. Escolha o que fazer:'
+            : ' permissões ativas em usuários que seriam retiradas. Escolha caso a caso:');
+      }
+
+      renderRankRemovalModalItems();
+      if (rankRemovalModal) rankRemovalModal.hidden = false;
+    }
+
+    if (rankEditorSelect) {
+      rankEditorSelect.addEventListener('change', function () {
+        selectedRankId = rankEditorSelect.value;
+        hasUserEditedRankDraft = false;
+        renderRankManagerUI(true);
+      });
+    }
+
+    if (btnToggleNewRank && newRankDrawer) {
+      btnToggleNewRank.addEventListener('click', function () {
+        const nextOpen = newRankDrawer.hidden;
+        newRankDrawer.hidden = !nextOpen;
+        btnToggleNewRank.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+        if (nextOpen && newRankNameInput) {
+          setTimeout(function () { newRankNameInput.focus(); }, 100);
+        }
+      });
+    }
+
+    if (btnCancelNewRank && newRankDrawer) {
+      btnCancelNewRank.addEventListener('click', function () {
+        newRankDrawer.hidden = true;
+        if (btnToggleNewRank) btnToggleNewRank.setAttribute('aria-expanded', 'false');
+        if (newRankNameInput) newRankNameInput.value = '';
+      });
+    }
+
+    if (btnCreateRank) {
+      btnCreateRank.addEventListener('click', async function () {
+        const name = (newRankNameInput ? newRankNameInput.value : '').trim();
+        const copyFrom = newRankCopyFromSelect ? newRankCopyFromSelect.value : 'Soldado';
+        if (!name) {
+          showToast('Digite o nome da nova patente (ex: Coronel).', 'error');
+          if (newRankNameInput) newRankNameInput.focus();
+          return;
+        }
+        try {
+          const created = await service.createRank({ name: name, copyFromRank: copyFrom });
+          selectedRankId = created.id;
+          rankDraftPermissions = Object.assign({}, created.permissions);
+          hasUserEditedRankDraft = false;
+          if (newRankNameInput) newRankNameInput.value = '';
+          if (newRankDrawer) newRankDrawer.hidden = true;
+          if (btnToggleNewRank) btnToggleNewRank.setAttribute('aria-expanded', 'false');
+          showToast('Patente "' + created.label + '" criada! Ajuste e salve as permissões.', 'success');
+        } catch (err) {
+          showToast(err.message || 'Não foi possível criar a patente.', 'error');
+        }
+      });
+    }
+
+    if (btnRankForceSave) {
+      btnRankForceSave.addEventListener('click', async function () {
+        try {
+          const res = await service.saveRankPermissions(selectedRankId, rankDraftPermissions, {
+            mode: 'force',
+          });
+          rankDraftPermissions = Object.assign({}, res.rank.permissions);
+          hasUserEditedRankDraft = false;
+          renderRankManagerUI(false);
+          showToast(
+            'Forçar Salvar em ' +
+              res.rank.label +
+              ': ' +
+              res.updatedUsersCount +
+              ' usuário(s) padronizado(s) e ' +
+              res.clearedExceptionsCount +
+              ' exceção(ões) limpa(s).',
+            'success'
+          );
+        } catch (err) {
+          showToast(err.message || 'Erro ao forçar salvamento da patente.', 'error');
+        }
+      });
+    }
+
+    if (btnRankSaveExceptions) {
+      btnRankSaveExceptions.addEventListener('click', async function () {
+        try {
+          const preview = await service.previewRankPermissionChanges(
+            selectedRankId,
+            rankDraftPermissions
+          );
+          if (preview.affectedRemovals.length > 0) {
+            openRankRemovalModal(selectedRankId, rankDraftPermissions, preview);
+            return;
+          }
+          const res = await service.saveRankPermissions(selectedRankId, rankDraftPermissions, {
+            mode: 'with_exceptions',
+            decisions: {},
+          });
+          rankDraftPermissions = Object.assign({}, res.rank.permissions);
+          hasUserEditedRankDraft = false;
+          renderRankManagerUI(false);
+          showToast(
+            'Patente ' +
+              res.rank.label +
+              ' salva! ' +
+              res.updatedUsersCount +
+              ' usuário(s) atualizado(s).',
+            'success'
+          );
+        } catch (err) {
+          showToast(err.message || 'Erro ao salvar permissões da patente.', 'error');
+        }
+      });
+    }
+
+    if (btnRankBulkRemove) {
+      btnRankBulkRemove.addEventListener('click', function () {
+        if (!pendingRemovalReview) return;
+        (pendingRemovalReview.preview.affectedRemovals || []).forEach(function (occ) {
+          pendingRemovalReview.decisions[occ.occurrenceKey] = 'remove';
+        });
+        renderRankRemovalModalItems();
+      });
+    }
+
+    if (btnRankBulkKeep) {
+      btnRankBulkKeep.addEventListener('click', function () {
+        if (!pendingRemovalReview) return;
+        (pendingRemovalReview.preview.affectedRemovals || []).forEach(function (occ) {
+          pendingRemovalReview.decisions[occ.occurrenceKey] = 'keep';
+        });
+        renderRankRemovalModalItems();
+      });
+    }
+
+    if (btnRankModalClose) {
+      btnRankModalClose.addEventListener('click', closeRankRemovalModal);
+    }
+    if (btnRankModalCancel) {
+      btnRankModalCancel.addEventListener('click', closeRankRemovalModal);
+    }
+    if (rankRemovalModal) {
+      rankRemovalModal.addEventListener('click', function (event) {
+        if (event.target === rankRemovalModal) {
+          closeRankRemovalModal();
+        }
+      });
+    }
+
+    if (btnRankModalConfirm) {
+      btnRankModalConfirm.addEventListener('click', async function () {
+        if (!pendingRemovalReview) return;
+        const review = pendingRemovalReview;
+        try {
+          const res = await service.saveRankPermissions(review.rankId, review.draftPerms, {
+            mode: 'with_exceptions',
+            decisions: review.decisions,
+          });
+          rankDraftPermissions = Object.assign({}, res.rank.permissions);
+          hasUserEditedRankDraft = false;
+          closeRankRemovalModal();
+          renderRankManagerUI(false);
+          showToast(
+            'Salvo em ' +
+              res.rank.label +
+              ': ' +
+              res.removedPermsCount +
+              ' removida(s) e ' +
+              res.keptExceptionsCount +
+              ' mantida(s) como exceção.',
+            'success'
+          );
+        } catch (err) {
+          showToast(err.message || 'Erro ao confirmar alterações.', 'error');
+        }
+      });
+    }
+
+    service.subscribeToRanks(function (ranks) {
+      const prevSelected = selectedRankId;
+      currentRanks = Array.isArray(ranks) && ranks.length ? ranks : service.ranks;
+      const shouldResetDraft =
+        !hasUserEditedRankDraft ||
+        prevSelected !== selectedRankId ||
+        !rankPermissionsListEl ||
+        !rankPermissionsListEl.children.length;
+      renderRankManagerUI(shouldResetDraft);
+      if (usersFormCard && !usersFormCard.hidden && rankSelect) {
+        populateRankOptions(selectedKind, rankSelect.value);
+      }
     });
 
     // =========================================================================
@@ -3666,7 +4170,10 @@
 
         const nextPerms =
           selectedKind === 'papai'
-            ? service.getDefaultPermissionsForRank('General')
+            ? Object.assign({}, formPermissions, {
+                meet: true,
+                adminMaster: true,
+              })
             : Object.assign({}, formPermissions, {
                 meet: true,
                 adminMaster: false,
@@ -3760,14 +4267,36 @@
     const approvalsSubtitle = document.getElementById('user-approvals-subtitle');
     const approvalsListEl = document.getElementById('user-approvals-list');
 
+    const meetCompactBtn = document.getElementById('user-meet-compact-btn');
+    const meetDrawerEl = document.getElementById('user-meet-expand-drawer');
+    const userDirectMeetController = bindDirectMeetAdminBlock(service, {
+      compactBtn: meetCompactBtn,
+      compactStatusEl: document.getElementById('user-meet-compact-status'),
+      drawerEl: meetDrawerEl,
+      closeBtn: document.getElementById('user-meet-close-btn'),
+      subtitleEl: document.getElementById('user-meet-admin-subtitle'),
+      toggleBtn: document.getElementById('user-direct-meet-toggle'),
+      enterLink: document.getElementById('user-direct-meet-enter'),
+      form: document.getElementById('user-direct-meet-form'),
+      urlInput: document.getElementById('user-direct-meet-url'),
+    });
+
     const meetBannerEl = document.getElementById('profile-meet-banner');
+    const meetSubtitleEl = document.getElementById('profile-meet-subtitle');
     const shortcutsRow = document.getElementById('user-shortcuts-row');
     const chatLink = document.getElementById('user-chat-link');
-    const jogosLink = document.getElementById('user-jogos-link');
 
     const devModulesSection = document.getElementById('user-dev-modules-section');
     const devModeBanner = document.getElementById('user-dev-mode-banner');
     const devModulesGrid = document.getElementById('user-dev-modules-grid');
+    const userModuleInfoEls = {
+      cardEl: document.getElementById('user-module-info-card'),
+      iconEl: document.getElementById('user-module-info-icon'),
+      titleEl: document.getElementById('user-module-info-title'),
+      tagEl: document.getElementById('user-module-info-tag'),
+      textEl: document.getElementById('user-module-info-text'),
+      closeBtn: document.getElementById('user-module-info-close'),
+    };
 
     const missionEl = document.getElementById('user-daily-mission');
     const callPapaiBtn = document.getElementById('btn-call-papai');
@@ -4012,16 +4541,11 @@
         return;
       }
       const perms = currentUser.permissions || {};
-      const canMeet = Boolean(perms.toggleMeet);
       const canMission = Boolean(perms.editMission);
 
-      quickControlsCard.hidden = !canMeet && !canMission;
-      if (quickMeetWrap) quickMeetWrap.hidden = !canMeet;
+      quickControlsCard.hidden = !canMission;
       if (quickMissionForm) quickMissionForm.hidden = !canMission;
 
-      if (quickMeetActiveInput) {
-        quickMeetActiveInput.checked = Boolean(currentConfig.meetActive);
-      }
       if (quickMissionInput && document.activeElement !== quickMissionInput) {
         quickMissionInput.value = currentConfig.dailyMission || '';
       }
@@ -4033,13 +4557,39 @@
         missionEl.textContent = currentConfig.dailyMission || 'Divirta-se com segurança no QG!';
       }
 
-      if (meetBannerEl) {
-        const showMeet = Boolean(currentUser && currentConfig.meetActive);
-        meetBannerEl.hidden = !showMeet;
-        meetBannerEl.classList.remove('meet-banner--standby');
-        if (showMeet) {
-          meetBannerEl.href = sanitizeSafeUrl(currentConfig.meetUrl) || 'https://meet.google.com/new';
+      const isVisitor = Boolean(currentUser && currentUser.isVisitor);
+      const perms = (currentUser && currentUser.permissions) || {};
+      const canToggleMeet = Boolean(currentUser && !isVisitor && perms.toggleMeet);
+      const allowChat = Boolean(currentUser && !isVisitor && perms.chat !== false);
+
+      if (meetCompactBtn) {
+        meetCompactBtn.hidden = !canToggleMeet;
+        if (canToggleMeet) {
+          userDirectMeetController.sync(currentConfig);
+        } else {
+          userDirectMeetController.setOpen(false);
         }
+      }
+
+      const showMeetBanner = Boolean(currentUser && !canToggleMeet && currentConfig.meetActive);
+      if (meetBannerEl) {
+        meetBannerEl.hidden = !showMeetBanner;
+        if (showMeetBanner) {
+          meetBannerEl.href = sanitizeSafeUrl(currentConfig.meetUrl) || 'https://meet.google.com/new';
+          if (meetSubtitleEl) meetSubtitleEl.textContent = 'Papai tá ON · Entrar';
+        }
+      }
+
+      if (chatLink) {
+        chatLink.hidden = !allowChat;
+        chatLink.href = './modulos/chat/chat.html';
+      }
+
+      if (shortcutsRow) {
+        const meetVisible = canToggleMeet || showMeetBanner;
+        const visibleCount = (meetVisible ? 1 : 0) + (allowChat ? 1 : 0);
+        shortcutsRow.hidden = visibleCount === 0;
+        shortcutsRow.classList.toggle('shortcuts-row--single', visibleCount === 1);
       }
 
       renderDevModulesSection(
@@ -4048,7 +4598,9 @@
         devModulesSection,
         devModeBanner,
         devModulesGrid,
-        Boolean(currentUser)
+        Boolean(currentUser),
+        currentUser,
+        userModuleInfoEls
       );
       renderQuickControls();
     }
@@ -4129,25 +4681,6 @@
       }
 
       if (heroActionsEl) heroActionsEl.hidden = isVisitor;
-
-      const allowChat = !isVisitor && perms.chat !== false;
-      const allowJogos = perms.jogos !== false;
-
-      if (chatLink) {
-        chatLink.hidden = !allowChat;
-        chatLink.href = './modulos/chat/chat.html';
-      }
-      if (jogosLink) {
-        jogosLink.hidden = !allowJogos;
-        jogosLink.href =
-          'https://jogos.qgdopapai.com.br?uid=' +
-          encodeURIComponent(currentUser.id) +
-          '&rank=' +
-          encodeURIComponent(currentUser.rank);
-      }
-      if (shortcutsRow) {
-        shortcutsRow.hidden = !allowChat && !allowJogos;
-      }
 
       if (callPapaiBtn) callPapaiBtn.hidden = isVisitor;
 
@@ -4326,12 +4859,21 @@
     const saveTxtBtn = document.getElementById('qa-save-txt-btn');
     const resetBtn = document.getElementById('qa-reset-btn');
 
+    const urlParams = new URLSearchParams(global.location.search || '');
+    const focusVerParam = (urlParams.get('ver') || '').trim();
+    const focusSubParam = (urlParams.get('sub') || '').trim();
+    const focusItemParam = (urlParams.get('item') || '').trim();
+    let hasScrolledToFocusItem = false;
+
     let itemsCache = [];
     const openLayers = new Set([
       'versao_2_0',
       'v2_layout_estrutura',
       'v2_usuarios_permissoes',
+      'v2_modulos_qg',
     ]);
+    if (focusVerParam) openLayers.add(focusVerParam);
+    if (focusSubParam) openLayers.add(focusSubParam);
     let confirmResetArmed = false;
 
     function resolveItemVersionGroup(item) {
@@ -4352,7 +4894,7 @@
       const broken = (items || []).filter(function (i) { return i.status === 'error'; });
       if (broken.length === 0) return '';
       const lines = [
-        'LOG DE CORREÇÕES — QG DO PAPAI (versao_v2.0)',
+        'LOG DE CORREÇÕES — QG DO PAPAI (versao_v2.1)',
         'Por favor, corrija os itens marcados com problema na validação:',
         '',
       ];
@@ -4376,7 +4918,7 @@
       const errorText = buildErrorPrompt(items);
       if (errorText) return errorText;
       const lines = [
-        'RELATÓRIO DE VALIDAÇÃO — QG DO PAPAI (versao_v2.0)',
+        'RELATÓRIO DE VALIDAÇÃO — QG DO PAPAI (versao_v2.1)',
         'Data: ' + new Date().toLocaleString('pt-BR'),
         'Modo de dados: ' +
           (service.isFirestoreActive && service.isFirestoreActive()
@@ -4406,9 +4948,14 @@
     function createValidationItemCard(item) {
       const isOk = item.status === 'ok';
       const isErr = item.status === 'error';
+      const isFocused = Boolean(focusItemParam && focusItemParam === item.id);
 
       const card = document.createElement('div');
-      card.className = 'qa-item' + (isOk ? ' qa-item--ok' : isErr ? ' qa-item--error' : '');
+      card.id = 'qa-item-' + item.id;
+      card.className =
+        'qa-item' +
+        (isOk ? ' qa-item--ok' : isErr ? ' qa-item--error' : '') +
+        (isFocused ? ' qa-item--focused' : '');
 
       const titleH3 = document.createElement('h3');
       titleH3.className = 'qa-item__title';
@@ -4482,24 +5029,30 @@
       updateSummaryAndPreview(itemsCache);
       if (!accordionContainer) return;
 
-      // Versão mais recente sempre no topo (Versão 2.0 primeiro, Versão 1.0 abaixo)
+      // Versão mais recente sempre no topo (Versão 2.0 primeiro, Versão 1.0 congelada abaixo)
       const versionStructure = [
         {
           key: 'versao_2_0',
-          title: 'Versão 2.0 — Hub Modular, Usuário Único & Firebase Real',
-          subtitle: 'Entrega atual no topo · Sanfonas internas organizadas por área',
-          note: 'Build versao_v2.0: Hub Central (core/, assets/) separado dos Módulos (modulos/), Google Meet compacto expansível, novos botões administrativos, aprovações no topo apenas quando houver pedidos, Modo Desenvolvedor e página única usuario.html via Firestore.',
+          title: 'Versão 2.0 — Hub Modular, Usuário Único & Módulos (versao_v2.1)',
+          subtitle: 'Entrega atual no topo · Numeração sequencial dentro da Versão 2.0',
+          note: 'Atualização versao_v2.1: Google Meet padronizado em 1º lugar (Chat em 2º) com expansão em cascata, Jogos movido para Módulos do QG com aviso explicativo amigável, limpeza do Lobby, painel de administração por módulo (Estágio, Ativação e Validação) e Versão 1.0 congelada.',
           subGroups: [
             {
               key: 'v2_layout_estrutura',
-              title: 'Layout, Design & Estrutura Única de Usuário',
-              subtitle: 'Hub/Módulos, Meet compacto, botões da Administração, usuario.html e ordem da validação',
+              title: 'Módulo 1.2 — Layout, Meet Compacto, Ordem dos Botões & Lobby Limpo',
+              subtitle: 'Google Meet 1º + Chat 2º uniformes, expansão em cascata, Jogos em Módulos e limpeza do Lobby',
               note: '',
             },
             {
               key: 'v2_usuarios_permissoes',
-              title: 'Usuários & Permissões',
-              subtitle: 'Firestore qgdopapai-com-br, Aprovações no topo e Modo Desenvolvedor',
+              title: 'Módulo 2.1 — Usuários, Patentes, Exceções & Permissões',
+              subtitle: 'Firestore qgdopapai-com-br, Patentes com 2 modos de salvar, Aprovações no topo e Modo Desenvolvedor',
+              note: '',
+            },
+            {
+              key: 'v2_modulos_qg',
+              title: 'Módulo 4.1 — Módulos do QG (Jogos, Financeiro, Escolares, Tarefas e Rotinas)',
+              subtitle: 'Controle de estágio, ativação para usuários e link direto de validação por módulo',
               note: '',
             },
           ],
@@ -4687,6 +5240,16 @@
         verLayer.appendChild(verBody);
         accordionContainer.appendChild(verLayer);
       });
+
+      if (focusItemParam && !hasScrolledToFocusItem) {
+        hasScrolledToFocusItem = true;
+        const targetCard = document.getElementById('qa-item-' + focusItemParam);
+        if (targetCard) {
+          setTimeout(function () {
+            targetCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }, 80);
+        }
+      }
     }
 
     async function copyText(text) {
@@ -4715,7 +5278,7 @@
         const logs = await service.getValidationLogs();
         const compiled = buildErrorPrompt(logs);
         if (!compiled) {
-          showToast('Nenhum item marcado com problema! Tudo certo na versao_v2.0.', 'success');
+          showToast('Nenhum item marcado com problema! Tudo certo na versao_v2.1.', 'success');
           return;
         }
         if (previewEl) previewEl.value = compiled;
@@ -4741,7 +5304,7 @@
               'X-Requested-With': 'XMLHttpRequest',
             },
             body: JSON.stringify({
-              version: 'versao_v2.0',
+              version: 'versao_v2.1',
               content: content,
             }),
           });
@@ -4761,12 +5324,12 @@
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
-        link.download = 'log_versao_v2.0.txt';
+        link.download = 'log_versao_v2.1.txt';
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
         setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-        showToast('Arquivo log_versao_v2.0.txt baixado localmente.', 'success');
+        showToast('Arquivo log_versao_v2.1.txt baixado localmente.', 'success');
       });
     }
 

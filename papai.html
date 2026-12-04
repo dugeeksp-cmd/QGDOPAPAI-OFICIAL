@@ -249,8 +249,8 @@
         <div id="papai-top-approvals-list" class="users-list"></div>
       </section>
 
-      <!-- 2. Atalhos Rápidos Compactos (Google Meet Expansível, Chat e Jogos) -->
-      <section class="shortcuts-row shortcuts-row--three" aria-label="Sistemas e ações rápidas">
+      <!-- 2. Atalhos Rápidos Compactos (Google Meet Expansível em 1º e Chat em 2º) -->
+      <section class="shortcuts-row" aria-label="Sistemas e ações rápidas">
         <button
           type="button"
           id="papai-meet-compact-btn"
@@ -278,17 +278,6 @@
           <div>
             <h3 class="shortcut-card__title">Chat</h3>
             <p class="shortcut-card__sub">Abrir salas e conversas</p>
-          </div>
-        </a>
-
-        <a
-          href="https://jogos.qgdopapai.com.br?uid=papai&role=General"
-          class="shortcut-card shortcut-card--jogos tactile"
-        >
-          <div class="shortcut-card__icon" aria-hidden="true">🎮</div>
-          <div>
-            <h3 class="shortcut-card__title">Jogos</h3>
-            <p class="shortcut-card__sub">jogos.qgdopapai.com.br</p>
           </div>
         </a>
       </section>
@@ -347,35 +336,60 @@
         </form>
       </section>
 
-      <!-- 3. Novos Botões da Administração (Estrutura Visual / Navegação Inicial) -->
-      <section class="panel-card admin-modules-card" aria-label="Módulos administrativos do QG">
+      <!-- 3. Módulos do QG (Jogos, Financeiro, Atividades Escolares, Tarefas Diárias, Rotinas) -->
+      <section id="papai-admin-modules-section" class="panel-card admin-modules-card" aria-label="Módulos administrativos do QG">
         <div class="panel-card__header">
           <div>
             <h3 class="panel-card__title">Módulos do QG</h3>
-            <p class="panel-card__subtitle">Estrutura inicial de áreas em evolução</p>
+            <p class="panel-card__subtitle">Toque em um módulo para ver o estágio, ativar para usuários ou abrir a validação</p>
           </div>
         </div>
-        <div class="admin-modules-grid">
-          <button type="button" class="admin-module-btn tactile js-admin-module-btn" data-module-label="Financeiro">
-            <span class="admin-module-btn__icon" aria-hidden="true">💰</span>
-            <span class="admin-module-btn__title">Financeiro</span>
-            <span class="admin-module-btn__sub">Mesada e controle</span>
-          </button>
-          <button type="button" class="admin-module-btn tactile js-admin-module-btn" data-module-label="Atividades Escolares">
-            <span class="admin-module-btn__icon" aria-hidden="true">📚</span>
-            <span class="admin-module-btn__title">Atividades Escolares</span>
-            <span class="admin-module-btn__sub">Lições e estudos</span>
-          </button>
-          <button type="button" class="admin-module-btn tactile js-admin-module-btn" data-module-label="Tarefas Diárias">
-            <span class="admin-module-btn__icon" aria-hidden="true">✅</span>
-            <span class="admin-module-btn__title">Tarefas Diárias</span>
-            <span class="admin-module-btn__sub">Missões do dia</span>
-          </button>
-          <button type="button" class="admin-module-btn tactile js-admin-module-btn" data-module-label="Rotinas">
-            <span class="admin-module-btn__icon" aria-hidden="true">⏰</span>
-            <span class="admin-module-btn__title">Rotinas</span>
-            <span class="admin-module-btn__sub">Horários e hábitos</span>
-          </button>
+
+        <div id="admin-modules-grid" class="admin-modules-grid"></div>
+
+        <div id="admin-module-detail-drawer" class="module-detail-drawer" hidden>
+          <div class="module-detail-drawer__head">
+            <div class="module-detail-drawer__title-wrap">
+              <span id="admin-module-detail-icon" class="module-detail-drawer__icon" aria-hidden="true">🎮</span>
+              <div>
+                <h4 id="admin-module-detail-title" class="module-detail-drawer__title">Módulo</h4>
+                <span id="admin-module-detail-stage-badge" class="module-stage-pill">Em desenvolvimento</span>
+              </div>
+            </div>
+            <button type="button" id="admin-module-detail-close" class="btn btn--secondary btn--sm tactile">
+              Fechar
+            </button>
+          </div>
+
+          <p id="admin-module-detail-desc" class="module-detail-drawer__desc"></p>
+
+          <div class="module-detail-drawer__controls">
+            <div class="module-stage-row">
+              <label class="field-label" for="admin-module-stage-select">Estágio do módulo</label>
+              <select id="admin-module-stage-select" class="field-select"></select>
+            </div>
+
+            <div class="toggle-row">
+              <div class="toggle-row__info">
+                <strong>Exibir módulo para usuários</strong>
+                <span id="admin-module-active-label">Desativado · Oculto no perfil dos usuários</span>
+              </div>
+              <label class="switch" aria-label="Ativar ou desativar módulo para usuários">
+                <input type="checkbox" id="admin-module-active-toggle" />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+
+            <div class="module-detail-drawer__footer">
+              <a
+                id="admin-module-validation-link"
+                href="validacao.html"
+                class="btn btn--primary btn--sm tactile"
+              >
+                ✅ Validação deste módulo
+              </a>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -523,6 +537,73 @@
             </form>
           </section>
         </div>
+
+        <!-- Gestão de Patentes, Permissões Padrão e Exceções -->
+        <section id="papai-ranks-card" class="panel-card ranks-manager-card" aria-labelledby="papai-ranks-title">
+          <div class="panel-card__header">
+            <div>
+              <h3 id="papai-ranks-title" class="panel-card__title">🎖️ Patentes &amp; Permissões Padrão</h3>
+              <p class="panel-card__subtitle">
+                Configure as 10 permissões de cada patente ou crie novas patentes (ex.: Coronel)
+              </p>
+            </div>
+            <button
+              type="button"
+              id="btn-toggle-new-rank"
+              class="btn btn--secondary btn--sm tactile"
+              aria-expanded="false"
+              aria-controls="new-rank-drawer"
+            >
+              + Nova patente
+            </button>
+          </div>
+
+          <div id="new-rank-drawer" class="new-rank-drawer" hidden>
+            <div class="panel-grid panel-grid--two-col" style="gap: 12px;">
+              <div class="field-group" style="margin-bottom: 0;">
+                <label class="field-label" for="new-rank-name">Nome da nova patente</label>
+                <input
+                  id="new-rank-name"
+                  type="text"
+                  class="field-input"
+                  placeholder="Ex: Coronel"
+                />
+              </div>
+              <div class="field-group" style="margin-bottom: 0;">
+                <label class="field-label" for="new-rank-copy-from">Copiar permissões iniciais de</label>
+                <select id="new-rank-copy-from" class="field-select"></select>
+              </div>
+            </div>
+            <div class="new-rank-drawer__actions" style="margin-top: 12px;">
+              <button type="button" id="btn-create-rank" class="btn btn--primary btn--sm tactile">
+                Criar patente
+              </button>
+              <button type="button" id="btn-cancel-new-rank" class="btn btn--secondary btn--sm tactile">
+                Cancelar
+              </button>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label" for="rank-editor-select">Selecionar patente para configurar</label>
+            <select id="rank-editor-select" class="field-select"></select>
+          </div>
+
+          <div id="rank-exceptions-summary" class="rank-exceptions-banner is-clean"></div>
+
+          <div id="rank-permissions-list" class="permissions-expand-list"></div>
+
+          <div class="rank-save-actions">
+            <button type="button" id="btn-rank-force-save" class="rank-save-btn rank-save-btn--force tactile">
+              <span class="rank-save-btn__title">⚡ Forçar Salvar</span>
+              <span class="rank-save-btn__sub">Aplica este padrão a todos da patente e limpa exceções</span>
+            </button>
+            <button type="button" id="btn-rank-save-exceptions" class="rank-save-btn rank-save-btn--exceptions tactile">
+              <span class="rank-save-btn__title">🛡️ Salvar com Exceções</span>
+              <span class="rank-save-btn__sub">Aplica novas permissões e revisa remoções em usuários afetados</span>
+            </button>
+          </div>
+        </section>
       </div>
 
       <!-- Seção A2: Chat, Salas, Histórico (6h) & Figurinhas em 3 Camadas -->
@@ -913,22 +994,74 @@
           />
           <span>Feito com muito amor pelo Papai ❤️</span>
         </div>
-        <a href="validacao.html" class="version-link tactile">versao_v2.0</a>
+        <a href="validacao.html" class="version-link tactile">versao_v2.1</a>
       </footer>
     </main>
 
-    <!-- Botão Flutuante Global "versao_v2.0" -->
+    <!-- Botão Flutuante Global "versao_v2.1" -->
     <a
       href="validacao.html"
       class="floating-version-btn tactile"
-      aria-label="Abrir checklist de validação versao_v2.0"
+      aria-label="Abrir checklist de validação versao_v2.1"
     >
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M9 11l3 3L22 4" />
         <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
       </svg>
-      <span>versao_v2.0</span>
+      <span>versao_v2.1</span>
     </a>
+
+    <!-- Modal de Confirmação ao Remover Permissões de Patente com Exceções -->
+    <div
+      id="rank-removal-modal"
+      class="qg-modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="rank-removal-modal-title"
+      hidden
+    >
+      <div class="qg-modal-card">
+        <div class="qg-modal-head">
+          <div>
+            <h3 id="rank-removal-modal-title" class="qg-modal-title">
+              ⚠️ Revisar remoção de permissões
+            </h3>
+            <p id="rank-removal-modal-subtitle" class="qg-modal-subtitle">
+              Usuários desta patente possuem permissões que estão sendo removidas. Escolha para cada caso:
+            </p>
+          </div>
+          <button
+            type="button"
+            id="btn-rank-modal-close"
+            class="btn btn--secondary btn--sm tactile"
+            aria-label="Fechar janela de revisão"
+          >
+            Fechar
+          </button>
+        </div>
+
+        <div class="qg-modal-body">
+          <div class="qg-modal-bulk-bar">
+            <button type="button" id="btn-rank-bulk-remove" class="btn btn--danger-outline btn--sm tactile">
+              Remover de todos
+            </button>
+            <button type="button" id="btn-rank-bulk-keep" class="btn btn--secondary btn--sm tactile">
+              Manter todas como exceção
+            </button>
+          </div>
+          <div id="rank-removal-modal-list" class="removal-review-list"></div>
+        </div>
+
+        <div class="qg-modal-footer">
+          <button type="button" id="btn-rank-modal-cancel" class="btn btn--secondary tactile">
+            Cancelar
+          </button>
+          <button type="button" id="btn-rank-modal-confirm" class="btn btn--primary tactile">
+            Confirmar e salvar alterações
+          </button>
+        </div>
+      </div>
+    </div>
 
     <div id="toast-banner" class="toast-banner" role="status" aria-live="polite"></div>
   </body>
