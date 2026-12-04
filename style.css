@@ -89,6 +89,10 @@ img {
   display: block;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 a {
   color: inherit;
   text-decoration: none;
@@ -2006,4 +2010,297 @@ textarea {
   line-height: 1.35;
 }
 
+.users-list-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-hairline);
+}
 
+/* ==========================================================================
+   9. Build versao_v1.2 — Meet Direto, Editar Perfil Organizado & Salas de Chat
+   ========================================================================== */
+.meet-admin-block {
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-card);
+  margin-bottom: 18px;
+}
+
+.meet-admin-block__hero {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+  background: linear-gradient(135deg, #059669 0%, #047857 100%);
+  color: #ffffff;
+  transition: background 180ms var(--ease-out);
+}
+
+@media (min-width: 640px) {
+  .meet-admin-block__hero {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
+.meet-admin-block.is-off .meet-admin-block__hero {
+  background: linear-gradient(135deg, #64748b 0%, #475569 100%);
+}
+
+.meet-admin-block__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.meet-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(255, 255, 255, 0.36);
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 700;
+  color: #ffffff;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.meet-toggle-btn.is-on {
+  background: #16a34a;
+  border-color: #bbf7d0;
+  box-shadow: 0 4px 12px rgba(22, 163, 74, 0.35);
+}
+
+.meet-toggle-btn.is-off {
+  background: #64748b;
+  border-color: #cbd5e1;
+}
+
+.meet-enter-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 8px 16px;
+  border-radius: 12px;
+  background: #ffffff;
+  color: var(--meet-green-dark);
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 700;
+  border: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.meet-admin-block.is-off .meet-enter-btn {
+  color: var(--text-primary);
+}
+
+.meet-admin-block__form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px;
+  background: var(--bg-surface);
+  border-top: 1px solid var(--border-hairline);
+}
+
+@media (min-width: 560px) {
+  .meet-admin-block__form {
+    flex-direction: row;
+    align-items: center;
+  }
+}
+
+.meet-admin-block__input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+}
+
+/* Camada Organizada "Editar Perfil / Foto" */
+.profile-hero__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: stretch;
+  flex-shrink: 0;
+}
+
+.profile-edit-layer {
+  margin-bottom: 18px;
+  border: 1.5px solid var(--brand-blue);
+  background: var(--bg-surface);
+}
+
+.profile-edit-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.profile-edit-subblock {
+  padding: 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-hairline);
+}
+
+.profile-edit-subblock__title {
+  margin: 0 0 4px;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.profile-edit-subblock__sub {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+/* Salas de Chat Ativas & 3 Salas Fixas Padrão */
+.chat-rooms-card {
+  margin-top: 18px;
+  margin-bottom: 18px;
+}
+
+.chat-subblock + .chat-subblock {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.chat-subblock__title {
+  margin: 0 0 10px;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.chat-active-empty {
+  margin: 0;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--border-strong);
+  background: var(--bg-subtle);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.chat-rooms-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+@media (min-width: 640px) {
+  .chat-rooms-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.chat-room-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 68px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--border-hairline);
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+  cursor: pointer;
+  text-align: left;
+}
+
+.chat-room-btn:hover,
+.chat-room-btn.is-selected {
+  border-color: var(--brand-blue);
+  background: var(--brand-blue-soft);
+}
+
+.chat-room-btn__left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.chat-room-btn__icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: #ffffff;
+  border: 1px solid var(--border-hairline);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  flex-shrink: 0;
+}
+
+.chat-room-btn__title {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.chat-room-btn__meta {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.chat-room-btn__badge {
+  flex-shrink: 0;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: #ffffff;
+  border: 1px solid var(--border-hairline);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.chat-room-nav-preview {
+  margin-top: 12px;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid #bfdbfe;
+  background: var(--brand-blue-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+@media (min-width: 600px) {
+  .chat-room-nav-preview {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}

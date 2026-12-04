@@ -67,18 +67,78 @@
               <span class="rank-tag rank-tag--tenente" id="profile-rank-badge">★ Tenente</span>
             </div>
           </div>
-          <div class="profile-status-pill" id="profile-papai-status-pill">
-            Papai: 🟢 Online no QG
+          <div class="profile-hero__actions">
+            <button
+              type="button"
+              id="btn-toggle-edit-profile"
+              class="btn btn--secondary tactile"
+              aria-expanded="false"
+              aria-controls="profile-edit-layer"
+            >
+              ✏️ Editar Perfil / Foto
+            </button>
           </div>
         </section>
 
-        <!-- 2. Botão Google Meet -->
+        <!-- Camada Organizada: Editar Perfil e Fotos -->
+        <section id="profile-edit-layer" class="panel-card profile-edit-layer" hidden aria-label="Editar perfil e fotos">
+          <div class="panel-card__header">
+            <div>
+              <h3 class="panel-card__title">Editar Perfil e Fotos</h3>
+              <p class="panel-card__subtitle">Personalize seu nome de exibição, fotos padrão e fotos pessoais</p>
+            </div>
+            <button type="button" id="btn-close-edit-profile" class="btn btn--secondary btn--sm tactile">
+              Fechar
+            </button>
+          </div>
+
+          <div class="profile-edit-sections">
+            <div class="profile-edit-subblock">
+              <h4 class="profile-edit-subblock__title">Meu Nome de Exibição</h4>
+              <p class="profile-edit-subblock__sub">Personalize seu nome de personagem (patente é controlada pelo Papai)</p>
+              <form id="child-displayname-form">
+                <div class="field-group">
+                  <label class="field-label" for="child-displayname-input">Nome de exibição</label>
+                  <input
+                    id="child-displayname-input"
+                    type="text"
+                    class="field-input"
+                    placeholder="Ex: Capitã Sophia"
+                    required
+                  />
+                </div>
+                <button type="submit" class="btn btn--primary btn--full tactile">
+                  Atualizar meu nome
+                </button>
+              </form>
+            </div>
+
+            <div class="profile-edit-subblock">
+              <h4 class="profile-edit-subblock__title">Fotos Padrão do QG</h4>
+              <p class="profile-edit-subblock__sub">Avatares liberados pelo Papai para o seu perfil</p>
+              <div id="child-default-gallery-grid" class="photo-grid"></div>
+            </div>
+
+            <div class="profile-edit-subblock">
+              <h4 class="profile-edit-subblock__title">Minhas Fotos Pessoais</h4>
+              <p class="profile-edit-subblock__sub">Histórico privado visível somente para você</p>
+              <label class="upload-drop-label tactile">
+                <input type="file" id="child-private-photo-file" accept="image/jpeg,image/png,image/webp" />
+                <span>📸 Enviar nova foto pessoal</span>
+              </label>
+              <div id="child-private-gallery-grid" class="photo-grid"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. Botão Google Meet (Oculto quando desligado) -->
         <a
           id="profile-meet-banner"
           href="https://meet.google.com/new"
           target="_blank"
           rel="noopener noreferrer"
           class="meet-banner tactile"
+          hidden
         >
           <div class="meet-banner__left">
             <div class="meet-banner__icon" aria-hidden="true">
@@ -123,23 +183,47 @@
           </a>
         </section>
 
-        <!-- 4. Missão, Brawl Stars, Convites, Nome de Exibição e Fotos -->
+        <!-- 4. Missão do Dia -->
+        <section class="panel-card" style="margin-bottom: 18px;" aria-labelledby="child-mission-title">
+          <div class="panel-card__header">
+            <div>
+              <h3 id="child-mission-title" class="panel-card__title">Missão do Dia</h3>
+              <p class="panel-card__subtitle">Recado do Papai e botão rápido para chamar</p>
+            </div>
+          </div>
+
+          <p id="child-daily-mission" style="margin: 0 0 16px; font-weight: 600; color: var(--text-primary);"></p>
+
+          <button type="button" id="btn-call-papai" class="btn btn--amber btn--full tactile">
+            📣 Chamar o Papai agora
+          </button>
+        </section>
+
+        <!-- 5. Salas de Chat Ativas & Salas Fixas -->
+        <section id="child-chat-rooms-card" class="panel-card chat-rooms-card" aria-labelledby="child-chat-rooms-title">
+          <div class="panel-card__header">
+            <div>
+              <h3 id="child-chat-rooms-title" class="panel-card__title">Salas de Chat Ativas</h3>
+              <p class="panel-card__subtitle">Salas abertas agora e suas salas fixas no QG</p>
+            </div>
+          </div>
+
+          <div class="chat-subblock">
+            <h4 class="chat-subblock__title">Online agora</h4>
+            <div id="child-active-chat-rooms">
+              <p class="chat-active-empty">Nenhum chat online no momento</p>
+            </div>
+          </div>
+
+          <div class="chat-subblock">
+            <h4 class="chat-subblock__title">Salas Fixas</h4>
+            <div id="child-fixed-chat-rooms" class="chat-rooms-grid"></div>
+            <div id="child-chat-room-preview" class="chat-room-nav-preview" hidden></div>
+          </div>
+        </section>
+
+        <!-- 6. Brawl Stars & Convites -->
         <div class="panel-grid panel-grid--two-col">
-          <div class="panel-grid">
-            <section class="panel-card" aria-labelledby="child-mission-title">
-              <div class="panel-card__header">
-                <div>
-                  <h3 id="child-mission-title" class="panel-card__title">Missão do QG &amp; Chamado</h3>
-                  <p class="panel-card__subtitle">Recado do Papai e botão rápido para chamar</p>
-                </div>
-              </div>
-
-              <p id="child-daily-mission" style="margin: 0 0 16px; font-weight: 600; color: var(--text-primary);"></p>
-
-              <button type="button" id="btn-call-papai" class="btn btn--amber btn--full tactile">
-                📣 Chamar o Papai agora
-              </button>
-            </section>
 
             <!-- Configurar Senha Brawl Stars (Sophia) -->
             <section id="child-brawl-pass-card" class="panel-card" aria-labelledby="child-brawl-pass-title">
@@ -206,60 +290,6 @@
               </div>
               <div id="child-invites-list" class="users-list" style="margin-top: 12px;"></div>
             </section>
-
-            <section class="panel-card" aria-labelledby="child-displayname-title">
-              <div class="panel-card__header">
-                <div>
-                  <h3 id="child-displayname-title" class="panel-card__title">Meu Nome de Exibição</h3>
-                  <p class="panel-card__subtitle">Personalize seu nome de personagem (patente é controlada pelo Papai)</p>
-                </div>
-              </div>
-
-              <form id="child-displayname-form">
-                <div class="field-group">
-                  <label class="field-label" for="child-displayname-input">Nome de exibição</label>
-                  <input
-                    id="child-displayname-input"
-                    type="text"
-                    class="field-input"
-                    placeholder="Ex: Capitã Sophia"
-                    required
-                  />
-                </div>
-                <button type="submit" class="btn btn--primary btn--full tactile">
-                  Atualizar meu nome
-                </button>
-              </form>
-            </section>
-          </div>
-
-          <div class="panel-grid">
-            <section class="panel-card" aria-labelledby="child-default-photos-title">
-              <div class="panel-card__header">
-                <div>
-                  <h3 id="child-default-photos-title" class="panel-card__title">Fotos Padrão do QG</h3>
-                  <p class="panel-card__subtitle">Avatares liberados pelo Papai para o seu perfil</p>
-                </div>
-              </div>
-              <div id="child-default-gallery-grid" class="photo-grid"></div>
-            </section>
-
-            <section class="panel-card" aria-labelledby="child-private-photos-title">
-              <div class="panel-card__header">
-                <div>
-                  <h3 id="child-private-photos-title" class="panel-card__title">Minhas Fotos Pessoais</h3>
-                  <p class="panel-card__subtitle">Histórico privado visível somente para você</p>
-                </div>
-              </div>
-
-              <label class="upload-drop-label tactile">
-                <input type="file" id="child-private-photo-file" accept="image/jpeg,image/png,image/webp" />
-                <span>📸 Enviar nova foto pessoal</span>
-              </label>
-
-              <div id="child-private-gallery-grid" class="photo-grid"></div>
-            </section>
-          </div>
         </div>
       </div>
 
@@ -273,21 +303,21 @@
           />
           <span>Feito com muito amor pelo Papai ❤️</span>
         </div>
-        <a href="validacao.html" class="version-link tactile">versao_v1.0</a>
+        <a href="validacao.html" class="version-link tactile">versao_v1.2</a>
       </footer>
     </main>
 
-    <!-- Botão Flutuante Global "versao_v1.0" -->
+    <!-- Botão Flutuante Global "versao_v1.2" -->
     <a
       href="validacao.html"
       class="floating-version-btn tactile"
-      aria-label="Abrir checklist de validação versao_v1.0"
+      aria-label="Abrir checklist de validação versao_v1.2"
     >
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M9 11l3 3L22 4" />
         <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
       </svg>
-      <span>versao_v1.0</span>
+      <span>versao_v1.2</span>
     </a>
 
     <div id="toast-banner" class="toast-banner" role="status" aria-live="polite"></div>

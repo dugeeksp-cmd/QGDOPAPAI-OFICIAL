@@ -102,35 +102,123 @@
             <span class="rank-tag rank-tag--general" id="profile-rank-badge">★ General</span>
           </div>
         </div>
-        <div class="profile-status-pill" id="profile-papai-status-pill">
-          Status: 🟢 Online no QG
+        <div class="profile-hero__actions">
+          <button
+            type="button"
+            id="btn-toggle-edit-profile"
+            class="btn btn--secondary tactile"
+            aria-expanded="false"
+            aria-controls="profile-edit-layer"
+          >
+            ✏️ Editar Perfil / Foto
+          </button>
         </div>
       </section>
 
-      <!-- 2. Banner Google Meet -->
-      <a
-        id="profile-meet-banner"
-        href="https://meet.google.com/new"
-        target="_blank"
-        rel="noopener noreferrer"
-        class="meet-banner tactile"
-      >
-        <div class="meet-banner__left">
-          <div class="meet-banner__icon" aria-hidden="true">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M16 13l5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5" />
-              <rect x="2" y="6" width="14" height="12" rx="3" />
-            </svg>
-          </div>
+      <!-- Camada Organizada: Editar Perfil e Fotos do Papai -->
+      <section id="profile-edit-layer" class="panel-card profile-edit-layer" hidden aria-label="Editar perfil e fotos do Papai">
+        <div class="panel-card__header">
           <div>
-            <h3 class="meet-banner__title">Papai tá ON no Google Meet 🎥</h3>
-            <p id="profile-meet-subtitle" class="meet-banner__subtitle">
-              Toque para abrir a sala de vídeo da família
-            </p>
+            <h3 class="panel-card__title">Editar Perfil e Fotos</h3>
+            <p class="panel-card__subtitle">Atualize seu nome de exibição ou escolha sua foto de perfil</p>
+          </div>
+          <button type="button" id="btn-close-edit-profile" class="btn btn--secondary btn--sm tactile">
+            Fechar
+          </button>
+        </div>
+
+        <div class="profile-edit-sections">
+          <div class="profile-edit-subblock">
+            <h4 class="profile-edit-subblock__title">Nome de Exibição</h4>
+            <p class="profile-edit-subblock__sub">Como seu nome aparece no QG e nas salas</p>
+            <form id="papai-displayname-form">
+              <div class="field-group">
+                <label class="field-label" for="papai-displayname-input">Nome de exibição</label>
+                <input
+                  id="papai-displayname-input"
+                  type="text"
+                  class="field-input"
+                  placeholder="Ex: Papai"
+                  required
+                />
+              </div>
+              <button type="submit" class="btn btn--primary btn--full tactile">
+                Salvar meu nome
+              </button>
+            </form>
+          </div>
+
+          <div class="profile-edit-subblock">
+            <h4 class="profile-edit-subblock__title">Fotos Padrão do QG</h4>
+            <p class="profile-edit-subblock__sub">Avatares já enviados para a galeria padrão</p>
+            <div id="papai-edit-default-gallery-grid" class="photo-grid"></div>
+          </div>
+
+          <div class="profile-edit-subblock">
+            <h4 class="profile-edit-subblock__title">Minhas Fotos Pessoais</h4>
+            <p class="profile-edit-subblock__sub">Envie ou escolha uma foto pessoal para o seu avatar</p>
+            <label class="upload-drop-label tactile">
+              <input type="file" id="papai-private-photo-file" accept="image/jpeg,image/png,image/webp" />
+              <span>📸 Enviar nova foto pessoal</span>
+            </label>
+            <div id="papai-private-gallery-grid" class="photo-grid"></div>
           </div>
         </div>
-        <span class="meet-banner__cta">Abrir Meet</span>
-      </a>
+      </section>
+
+      <!-- 2. Controle Direto do Google Meet (Papai / Admin) -->
+      <section id="papai-meet-admin-block" class="meet-admin-block" aria-label="Controle rápido do Google Meet">
+        <div class="meet-admin-block__hero">
+          <div class="meet-banner__left">
+            <div class="meet-banner__icon" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M16 13l5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5" />
+                <rect x="2" y="6" width="14" height="12" rx="3" />
+              </svg>
+            </div>
+            <div>
+              <h3 class="meet-banner__title">Papai tá ON no Google Meet 🎥</h3>
+              <p id="profile-meet-subtitle" class="meet-banner__subtitle">
+                Ativo para Miguel e Sophia entrarem agora
+              </p>
+            </div>
+          </div>
+
+          <div class="meet-admin-block__actions">
+            <button
+              type="button"
+              id="papai-direct-meet-toggle"
+              class="meet-toggle-btn is-on tactile"
+              aria-pressed="true"
+            >
+              Ligado
+            </button>
+            <a
+              id="papai-direct-meet-enter"
+              href="https://meet.google.com/new"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="meet-enter-btn tactile"
+            >
+              Entrar
+            </a>
+          </div>
+        </div>
+
+        <form id="papai-direct-meet-form" class="meet-admin-block__form">
+          <input
+            id="papai-direct-meet-url"
+            type="url"
+            class="field-input meet-admin-block__input"
+            placeholder="https://meet.google.com/seu-codigo"
+            aria-label="Link do Google Meet"
+            required
+          />
+          <button type="submit" class="btn btn--primary btn--sm tactile">
+            Salvar link
+          </button>
+        </form>
+      </section>
 
       <!-- 3. Atalhos Rápidos (Chat e Jogos) -->
       <section class="shortcuts-row" aria-label="Sistemas da família">
@@ -156,14 +244,43 @@
         </a>
       </section>
 
-      <!-- Seção A: Usuários, Patentes e 10 Permissões Granulares -->
+      <!-- Seção A: Integrantes Cadastrados + Camada Oculta de Criação/Edição -->
       <div class="admin-section-panel" data-section="users">
-        <div class="panel-grid panel-grid--two-col">
-          <section class="panel-card" aria-labelledby="papai-users-form-title">
+        <div class="panel-grid">
+          <section id="papai-users-list-card" class="panel-card" aria-labelledby="papai-users-list-title">
+            <div class="panel-card__header">
+              <div>
+                <h3 id="papai-users-list-title" class="panel-card__title">Integrantes Cadastrados</h3>
+                <p class="panel-card__subtitle" id="papai-users-count">Carregando...</p>
+              </div>
+            </div>
+
+            <div id="papai-users-list" class="users-list"></div>
+
+            <div class="users-list-footer">
+              <button
+                type="button"
+                id="btn-load-more-users"
+                class="btn btn--secondary btn--full tactile"
+                hidden
+              >
+                Carregar mais
+              </button>
+              <button
+                type="button"
+                id="btn-open-create-user"
+                class="btn btn--primary btn--full tactile"
+              >
+                Criar usuário
+              </button>
+            </div>
+          </section>
+
+          <section id="papai-users-form-card" class="panel-card" aria-labelledby="papai-users-form-title" hidden>
             <div class="panel-card__header">
               <div>
                 <h3 id="papai-users-form-title" class="panel-card__title">Criar ou Gerenciar Usuários</h3>
-                <p class="panel-card__subtitle">
+                <p class="panel-card__subtitle" id="papai-users-form-subtitle">
                   Exclusivo do General: escolha a patente para pré-marcar e ajuste as 10 permissões abaixo
                 </p>
               </div>
@@ -171,25 +288,24 @@
                 type="button"
                 id="user-form-cancel-btn"
                 class="btn btn--secondary btn--sm tactile"
-                hidden
               >
-                Cancelar edição
+                Fechar
               </button>
             </div>
 
             <form id="papai-user-form">
               <input type="hidden" id="form-user-id" value="" />
 
-              <div class="field-group">
+              <div class="field-group" id="form-kind-group">
                 <span class="field-label">Tipo de cadastro</span>
                 <div class="segmented-row" id="profile-kind-selector">
-                  <button type="button" class="segment-btn is-active tactile" data-kind="miguel">
+                  <button type="button" class="segment-btn tactile" data-kind="miguel">
                     Miguel
                   </button>
                   <button type="button" class="segment-btn tactile" data-kind="sophia">
                     Sophia
                   </button>
-                  <button type="button" class="segment-btn tactile" data-kind="outro">
+                  <button type="button" class="segment-btn is-active tactile" data-kind="outro">
                     Outro usuário
                   </button>
                 </div>
@@ -270,17 +386,6 @@
                 Cadastrar usuário no QG
               </button>
             </form>
-          </section>
-
-          <section class="panel-card" aria-labelledby="papai-users-list-title">
-            <div class="panel-card__header">
-              <div>
-                <h3 id="papai-users-list-title" class="panel-card__title">Integrantes Cadastrados</h3>
-                <p class="panel-card__subtitle" id="papai-users-count">Carregando...</p>
-              </div>
-            </div>
-
-            <div id="papai-users-list" class="users-list"></div>
           </section>
         </div>
       </div>
@@ -499,21 +604,21 @@
           />
           <span>Feito com muito amor pelo Papai ❤️</span>
         </div>
-        <a href="validacao.html" class="version-link tactile">versao_v1.0</a>
+        <a href="validacao.html" class="version-link tactile">versao_v1.2</a>
       </footer>
     </main>
 
-    <!-- Botão Flutuante Global "versao_v1.0" -->
+    <!-- Botão Flutuante Global "versao_v1.2" -->
     <a
       href="validacao.html"
       class="floating-version-btn tactile"
-      aria-label="Abrir checklist de validação versao_v1.0"
+      aria-label="Abrir checklist de validação versao_v1.2"
     >
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M9 11l3 3L22 4" />
         <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
       </svg>
-      <span>versao_v1.0</span>
+      <span>versao_v1.2</span>
     </a>
 
     <div id="toast-banner" class="toast-banner" role="status" aria-live="polite"></div>

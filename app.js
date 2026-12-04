@@ -1,5 +1,5 @@
 /**
- * QG do Papai — Controladores de Interface (versao_v1.0 · Vanilla JS)
+ * QG do Papai — Controladores de Interface (versao_v1.2 · Vanilla JS)
  *
  * Toda persistência, presença em tempo real e upload passam exclusivamente
  * por window.QGDataService (definido em firebase-service.js).
@@ -153,6 +153,441 @@
     global.addEventListener('beforeunload', function () {
       clearInterval(heartbeat);
     });
+  }
+
+  // =========================================================================
+  // Helper Global: Controle Direto do Google Meet (Papai / Admin)
+  // =========================================================================
+  function bindDirectMeetAdminBlock(service, els) {
+    if (!els || !els.blockEl) return { sync: function () {} };
+
+    function sync(config) {
+      const isOn = Boolean(config && config.meetActive);
+      const rawUrl = config && config.meetUrl ? String(config.meetUrl).trim() : '';
+      const safeUrl = sanitizeSafeUrl(rawUrl);
+
+      els.blockEl.classList.toggle('is-off', !isOn);
+
+      if (els.toggleBtn) {
+        els.toggleBtn.classList.toggle('is-on', isOn);
+        els.toggleBtn.classList.toggle('is-off', !isOn);
+        els.toggleBtn.textContent = isOn ? 'Ligado' : 'Desligado';
+        els.toggleBtn.setAttribute('aria-pressed', isOn ? 'true' : 'false');
+      }
+
+      if (els.subtitleEl) {
+        els.subtitleEl.textContent = isOn
+          ? 'Ligado · Visível para os filhos entrarem agora'
+          : 'Desligado · Oculto nas páginas dos usuários';
+      }
+
+      if (els.enterLink) {
+        els.enterLink.href = safeUrl || '#';
+        els.enterLink.dataset.hasUrl = safeUrl ? '1' : '0';
+      }
+
+      if (els.urlInput && document.activeElement !== els.urlInput) {
+        els.urlInput.value = rawUrl;
+      }
+    }
+
+    if (els.toggleBtn) {
+      els.toggleBtn.addEventListener('click', async function () {
+        const cfg = await service.getGlobalConfig();
+        const nextActive = !Boolean(cfg && cfg.meetActive);
+        await service.saveGlobalConfig({ meetActive: nextActive });
+        showToast(
+          nextActive ? 'Google Meet ligado para a família!' : 'Google Meet desligado e oculto para os usuários.',
+          'success'
+        );
+      });
+    }
+
+    if (els.enterLink) {
+      els.enterLink.addEventListener('click', function (event) {
+        if (els.enterLink.dataset.hasUrl !== '1') {
+          event.preventDefault();
+          showToast('Digite e salve o link do Google Meet primeiro.', 'error');
+          if (els.urlInput) els.urlInput.focus();
+        }
+      });
+    }
+
+    if (els.form && els.urlInput) {
+      els.form.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        const safeUrl = sanitizeSafeUrl(els.urlInput.value);
+        if (!safeUrl) {
+          showToast('Informe um link válido (ex: https://meet.google.com/...).', 'error');
+          return;
+        }
+        await service.saveGlobalConfig({ meetUrl: safeUrl });
+        showToast('Link do Google Meet salvo!', 'success');
+      });
+    }
+
+    return { sync: sync };
+  }
+
+  // =========================================================================
+  // Helper Global: Camada Organizada "Editar Perfil / Foto"
+  // =========================================================================
+  function bindProfileEditLayer(service, els, getUser, getDefaultGallery) {
+    if (!els || !els.layerEl) return { refresh: function () {} };
+
+    function setOpen(open) {
+      els.layerEl.hidden = !open;
+      if (els.toggleBtn) {
+        els.toggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      }
+      if (open) {
+        els.layerEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    }
+
+    if (els.toggleBtn) {
+      els.toggleBtn.addEventListener('click', function () {
+        setOpen(els.layerEl.hidden);
+      });
+    }
+
+    if (els.closeBtn) {
+      els.closeBtn.addEventListener('click', function () {
+        setOpen(false);
+      });
+    }
+
+    if (els.displayNameForm && els.displayNameInput) {
+      els.displayNameForm.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        const user = getUser();
+        if (!user) return;
+        const nextName = els.displayNameInput.value.trim();
+        if (!nextName) return;
+        await service.updateUser(user.id, { displayName: nextName });
+        showToast('Nome de exibição atualizado para ' + nextName + '!', 'success');
+      });
+    }
+
+    if (els.privateFileInput) {
+      els.privateFileInput.addEventListener('change', async function () {
+        const user = getUser();
+        if (!user) return;
+        const file = els.privateFileInput.files && els.privateFileInput.files[0];
+        if (!file) return;
+
+        try {
+          const uploaded = await service.uploadPhotoFile(file, 'usuarios', user.id);
+          const photoEntry = {
+            id: 'priv_' + Date.now().toString(36),
+            url: uploaded.url,
+            createdAt: new Date().toISOString(),
+          };
+          const nextHistory = (user.personalPhotos || []).concat([photoEntry]);
+          await service.updateUser(user.id, {
+            personalPhotos: nextHistory,
+            avatarUrl: uploaded.url,
+          });
+          els.privateFileInput.value = '';
+          showToast('Foto salva e aplicada ao seu perfil!', 'success');
+        } catch (err) {
+          showToast(err.message || 'Falha ao enviar foto.', 'error');
+          els.privateFileInput.value = '';
+        }
+      });
+    }
+
+    function renderDefaultPhotos(user, defaultGallery) {
+      if (!els.defaultGalleryGrid || !user) return;
+      const isPapai = user.profileKind === 'papai' || user.rank === 'General';
+      const isBoy = user.sex === 'Masculino';
+      const filtered = (defaultGallery || []).filter(function (photo) {
+        if (isPapai) return true;
+        return isBoy ? photo.forBoy : photo.forGirl;
+      });
+
+      els.defaultGalleryGrid.innerHTML = '';
+      if (filtered.length === 0) {
+        els.defaultGalleryGrid.innerHTML =
+          '<p style="grid-column:1/-1;margin:4px 0 0;font-size:13px;color:var(--text-muted);">' +
+          (isPapai
+            ? 'Nenhuma foto padrão enviada ainda.'
+            : 'O Papai ainda não enviou fotos padrão para o seu perfil.') +
+          '</p>';
+        return;
+      }
+
+      filtered.forEach(function (photo) {
+        const tile = document.createElement('div');
+        tile.className = 'photo-tile' + (user.avatarUrl === photo.url ? ' is-selected' : '');
+
+        const img = document.createElement('img');
+        img.className = 'photo-tile__thumb';
+        img.src = sanitizeSafeUrl(service.resolvePhotoDisplaySrc(photo.url));
+        img.alt = photo.label || 'Avatar padrão';
+        img.referrerPolicy = 'no-referrer';
+
+        const meta = document.createElement('div');
+        meta.className = 'photo-tile__meta';
+        const lbl = document.createElement('span');
+        lbl.textContent = photo.label || 'Padrão';
+
+        const useBtn = document.createElement('button');
+        useBtn.type = 'button';
+        useBtn.className = 'photo-tile__btn photo-tile__btn--use tactile';
+        useBtn.textContent = user.avatarUrl === photo.url ? 'Em uso' : 'Usar foto';
+        useBtn.addEventListener('click', async function () {
+          await service.updateUser(user.id, { avatarUrl: photo.url });
+          showToast('Foto de perfil atualizada!', 'success');
+        });
+
+        meta.appendChild(lbl);
+        meta.appendChild(useBtn);
+        tile.appendChild(img);
+        tile.appendChild(meta);
+        els.defaultGalleryGrid.appendChild(tile);
+      });
+    }
+
+    function renderPrivatePhotos(user) {
+      if (!els.privateGalleryGrid || !user) return;
+      const list = Array.isArray(user.personalPhotos) ? user.personalPhotos : [];
+      els.privateGalleryGrid.innerHTML = '';
+
+      if (list.length === 0) {
+        els.privateGalleryGrid.innerHTML =
+          '<p style="grid-column:1/-1;margin:8px 0 0;font-size:13px;color:var(--text-muted);">Suas fotos pessoais aparecerão só aqui.</p>';
+        return;
+      }
+
+      list
+        .slice()
+        .reverse()
+        .forEach(function (photo) {
+          const tile = document.createElement('div');
+          tile.className = 'photo-tile' + (user.avatarUrl === photo.url ? ' is-selected' : '');
+
+          const img = document.createElement('img');
+          img.className = 'photo-tile__thumb';
+          img.src = sanitizeSafeUrl(service.resolvePhotoDisplaySrc(photo.url));
+          img.alt = 'Minha foto pessoal';
+          img.referrerPolicy = 'no-referrer';
+
+          const meta = document.createElement('div');
+          meta.className = 'photo-tile__meta';
+          const actions = document.createElement('div');
+          actions.className = 'photo-tile__actions';
+
+          const useBtn = document.createElement('button');
+          useBtn.type = 'button';
+          useBtn.className = 'photo-tile__btn photo-tile__btn--use tactile';
+          useBtn.textContent = user.avatarUrl === photo.url ? 'Em uso' : 'Usar';
+          useBtn.addEventListener('click', async function () {
+            await service.updateUser(user.id, { avatarUrl: photo.url });
+            showToast('Foto pessoal selecionada!', 'success');
+          });
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'photo-tile__btn photo-tile__btn--del tactile';
+          delBtn.textContent = 'Apagar';
+          delBtn.addEventListener('click', async function () {
+            const nextPersonal = (user.personalPhotos || []).filter(function (p) {
+              return p.id !== photo.id;
+            });
+            const nextAvatar = user.avatarUrl === photo.url ? '' : user.avatarUrl;
+            await service.updateUser(user.id, {
+              personalPhotos: nextPersonal,
+              avatarUrl: nextAvatar,
+            });
+            showToast('Foto removida do seu histórico.', 'success');
+          });
+
+          actions.appendChild(useBtn);
+          actions.appendChild(delBtn);
+          meta.appendChild(actions);
+          tile.appendChild(img);
+          tile.appendChild(meta);
+          els.privateGalleryGrid.appendChild(tile);
+        });
+    }
+
+    function refresh() {
+      const user = getUser();
+      if (!user) return;
+      if (els.displayNameInput && document.activeElement !== els.displayNameInput) {
+        els.displayNameInput.value = user.displayName || '';
+      }
+      renderDefaultPhotos(user, typeof getDefaultGallery === 'function' ? getDefaultGallery() : []);
+      renderPrivatePhotos(user);
+    }
+
+    return { refresh: refresh, setOpen: setOpen };
+  }
+
+  // =========================================================================
+  // Helper Global: Salas de Chat Ativas & 3 Salas Fixas Padrão
+  // =========================================================================
+  function bindChatRoomsSection(service, els) {
+    if (!els || !els.cardEl) return { render: function () {} };
+    let selectedRoomId = '';
+    let latestRooms = [];
+    let latestUser = null;
+
+    function buildRoomUrl(room, user) {
+      return (
+        'https://chat.qgdopapai.com.br?room=' +
+        encodeURIComponent(room.slug || room.id) +
+        '&uid=' +
+        encodeURIComponent(user ? user.id : '') +
+        '&label=' +
+        encodeURIComponent(room.displayTitle || room.defaultName || '')
+      );
+    }
+
+    function renderPreview(room, user) {
+      if (!els.previewEl) return;
+      if (!room || !user) {
+        els.previewEl.hidden = true;
+        els.previewEl.innerHTML = '';
+        return;
+      }
+
+      els.previewEl.hidden = false;
+      els.previewEl.innerHTML = '';
+
+      const info = document.createElement('div');
+      const title = document.createElement('strong');
+      title.style.display = 'block';
+      title.style.fontFamily = 'var(--font-display)';
+      title.style.fontSize = '15px';
+      title.textContent = 'Sala selecionada: ' + room.displayTitle;
+
+      const meta = document.createElement('span');
+      meta.style.display = 'block';
+      meta.style.fontSize = '13px';
+      meta.style.color = 'var(--text-secondary)';
+      meta.textContent =
+        'Participantes: ' +
+        (room.participantsLabel || '') +
+        ' · Navegação estruturada (chat em breve)';
+
+      info.appendChild(title);
+      info.appendChild(meta);
+
+      const actions = document.createElement('div');
+      actions.style.display = 'flex';
+      actions.style.gap = '8px';
+      actions.style.flexWrap = 'wrap';
+
+      const openLink = document.createElement('a');
+      openLink.href = buildRoomUrl(room, user);
+      openLink.className = 'btn btn--primary btn--sm tactile';
+      openLink.textContent = 'Ir para sala';
+
+      const closeBtn = document.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.className = 'btn btn--secondary btn--sm tactile';
+      closeBtn.textContent = 'Fechar';
+      closeBtn.addEventListener('click', function () {
+        selectedRoomId = '';
+        render(latestRooms, latestUser);
+      });
+
+      actions.appendChild(openLink);
+      actions.appendChild(closeBtn);
+      els.previewEl.appendChild(info);
+      els.previewEl.appendChild(actions);
+    }
+
+    function render(rooms, user) {
+      latestRooms = rooms || latestRooms;
+      latestUser = user || null;
+      if (!latestUser) return;
+
+      const isPapai = latestUser.rank === 'General' || latestUser.profileKind === 'papai';
+      const perms = latestUser.permissions || {};
+      const allowChat = isPapai || perms.chat !== false;
+
+      els.cardEl.hidden = !allowChat;
+      if (!allowChat) return;
+
+      const filtered = service.filterChatRoomsForUser(latestRooms, latestUser);
+      const activeRooms = filtered.activeRooms || [];
+      const fixedRooms = filtered.fixedRooms || [];
+
+      if (els.activeContainer) {
+        if (activeRooms.length === 0) {
+          els.activeContainer.innerHTML =
+            '<p class="chat-active-empty">Nenhum chat online no momento</p>';
+        } else {
+          els.activeContainer.innerHTML = '';
+          const grid = document.createElement('div');
+          grid.className = 'chat-rooms-grid';
+          activeRooms.forEach(function (room) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'chat-room-btn tactile';
+            btn.innerHTML =
+              '<span class="chat-room-btn__left">' +
+              '  <span class="chat-room-btn__icon" aria-hidden="true">🟢</span>' +
+              '  <span>' +
+              '    <span class="chat-room-btn__title">' + escapeHtml(room.displayTitle) + '</span>' +
+              '    <span class="chat-room-btn__meta">' + escapeHtml(room.participantsLabel || 'Sala ativa') + '</span>' +
+              '  </span>' +
+              '</span>' +
+              '<span class="chat-room-btn__badge">Online</span>';
+            btn.addEventListener('click', function () {
+              selectedRoomId = room.id;
+              render(latestRooms, latestUser);
+            });
+            grid.appendChild(btn);
+          });
+          els.activeContainer.appendChild(grid);
+        }
+      }
+
+      if (els.fixedContainer) {
+        els.fixedContainer.innerHTML = '';
+        if (fixedRooms.length === 0) {
+          els.fixedContainer.innerHTML =
+            '<p class="chat-active-empty" style="grid-column:1/-1;">As salas fixas da família são exclusivas para Papai, Miguel e Sophia.</p>';
+          renderPreview(null, latestUser);
+          return;
+        }
+
+        let selectedRoomObj = null;
+        fixedRooms.forEach(function (room) {
+          if (room.id === selectedRoomId) selectedRoomObj = room;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className =
+            'chat-room-btn tactile' + (room.id === selectedRoomId ? ' is-selected' : '');
+
+          const icon = room.slug === 'familia' ? '👨‍👩‍👧‍👦' : '💬';
+          btn.innerHTML =
+            '<span class="chat-room-btn__left">' +
+            '  <span class="chat-room-btn__icon" aria-hidden="true">' + icon + '</span>' +
+            '  <span>' +
+            '    <span class="chat-room-btn__title">' + escapeHtml(room.displayTitle) + '</span>' +
+            '    <span class="chat-room-btn__meta">' + escapeHtml(room.participantsLabel || '') + '</span>' +
+            '  </span>' +
+            '</span>' +
+            '<span class="chat-room-btn__badge">Fixa</span>';
+
+          btn.addEventListener('click', function () {
+            selectedRoomId = selectedRoomId === room.id ? '' : room.id;
+            render(latestRooms, latestUser);
+          });
+
+          els.fixedContainer.appendChild(btn);
+        });
+
+        renderPreview(selectedRoomObj, latestUser);
+      }
+    }
+
+    return { render: render };
   }
 
   // =========================================================================
@@ -626,14 +1061,30 @@
     const adminBtn = document.getElementById('lobby-admin-btn');
     const personalPageBtn = document.getElementById('lobby-personal-page-btn');
 
+    const meetAdminBlock = document.getElementById('lobby-meet-admin-block');
+    const directMeetController = bindDirectMeetAdminBlock(service, {
+      blockEl: meetAdminBlock,
+      subtitleEl: document.getElementById('lobby-meet-admin-subtitle'),
+      toggleBtn: document.getElementById('lobby-direct-meet-toggle'),
+      enterLink: document.getElementById('lobby-direct-meet-enter'),
+      form: document.getElementById('lobby-direct-meet-form'),
+      urlInput: document.getElementById('lobby-direct-meet-url'),
+    });
+
     const meetBanner = document.getElementById('lobby-meet-banner');
     const meetSubtitle = document.getElementById('lobby-meet-subtitle');
     const shortcutsRow = document.getElementById('lobby-shortcuts-row');
     const chatLink = document.getElementById('lobby-chat-link');
     const jogosLink = document.getElementById('lobby-jogos-link');
-    const papaiStatusText = document.getElementById('lobby-papai-status-text');
     const dailyMissionEl = document.getElementById('lobby-daily-mission');
     const callPapaiBtn = document.getElementById('lobby-call-papai-btn');
+
+    const chatRoomsController = bindChatRoomsSection(service, {
+      cardEl: document.getElementById('lobby-chat-rooms-card'),
+      activeContainer: document.getElementById('lobby-active-chat-rooms'),
+      fixedContainer: document.getElementById('lobby-fixed-chat-rooms'),
+      previewEl: document.getElementById('lobby-chat-room-preview'),
+    });
 
     const brawlPassCard = document.getElementById('lobby-brawl-pass-card');
     const brawlPassForm = document.getElementById('lobby-brawl-pass-form');
@@ -661,8 +1112,26 @@
     let currentUser = null;
     let currentUsers = [];
     let currentInvites = [];
+    let currentDefaultGallery = [];
+    let currentChatRooms = [];
     let currentConfig = null;
     let latestInviteUrl = '';
+
+    const editProfileController = bindProfileEditLayer(
+      service,
+      {
+        toggleBtn: document.getElementById('btn-lobby-toggle-edit-profile'),
+        closeBtn: document.getElementById('btn-lobby-close-edit-profile'),
+        layerEl: document.getElementById('lobby-edit-profile-layer'),
+        displayNameForm: document.getElementById('lobby-displayname-form'),
+        displayNameInput: document.getElementById('lobby-displayname-input'),
+        defaultGalleryGrid: document.getElementById('lobby-default-gallery-grid'),
+        privateFileInput: document.getElementById('lobby-private-photo-file'),
+        privateGalleryGrid: document.getElementById('lobby-private-gallery-grid'),
+      },
+      function () { return currentUser; },
+      function () { return currentDefaultGallery; }
+    );
 
     bindOnlinePresenceBar(service, function () {
       return currentUser;
@@ -933,6 +1402,31 @@
       renderInvitesSection();
       renderApprovalsSection();
       renderQuickControls();
+      syncLobbyMeetDisplay();
+      editProfileController.refresh();
+      chatRoomsController.render(currentChatRooms, currentUser);
+    }
+
+    function syncLobbyMeetDisplay() {
+      if (!currentConfig) return;
+      const isPapai = currentUser && (currentUser.rank === 'General' || currentUser.profileKind === 'papai');
+
+      if (meetAdminBlock) {
+        meetAdminBlock.hidden = !isPapai;
+        if (isPapai) {
+          directMeetController.sync(currentConfig);
+        }
+      }
+
+      if (meetBanner) {
+        const showUserMeet = Boolean(currentUser) && !isPapai && Boolean(currentConfig.meetActive);
+        meetBanner.hidden = !showUserMeet;
+        meetBanner.classList.remove('meet-banner--standby');
+        if (showUserMeet) {
+          meetBanner.href = sanitizeSafeUrl(currentConfig.meetUrl) || 'https://meet.google.com/new';
+          if (meetSubtitle) meetSubtitle.textContent = 'Toque para entrar na sala de vídeo da família';
+        }
+      }
     }
 
     if (brawlPassInput) {
@@ -1024,30 +1518,26 @@
 
     service.subscribeToConfig(function (config) {
       currentConfig = config;
-      if (papaiStatusText) {
-        papaiStatusText.textContent = 'Papai: ' + formatPapaiStatusText(config.papaiOnlineStatus);
-      }
       if (dailyMissionEl) {
         dailyMissionEl.textContent = config.dailyMission || 'Divirta-se com a família no QG!';
       }
-      if (meetBanner) {
-        meetBanner.href = sanitizeSafeUrl(config.meetUrl) || 'https://meet.google.com/new';
-        const isPapai = currentUser && (currentUser.rank === 'General' || currentUser.profileKind === 'papai');
-        meetBanner.hidden = !config.meetActive && !isPapai;
-        if (!config.meetActive && isPapai) {
-          meetBanner.classList.add('meet-banner--standby');
-          if (meetSubtitle) meetSubtitle.textContent = 'Visível para testes · Desativado para os filhos';
-        } else {
-          meetBanner.classList.remove('meet-banner--standby');
-          if (meetSubtitle) meetSubtitle.textContent = 'Toque para entrar na sala de vídeo da família';
-        }
-      }
+      syncLobbyMeetDisplay();
       renderQuickControls();
     });
 
     service.subscribeToUsers(function (users) {
       currentUsers = users || [];
       renderLobbyUser();
+    });
+
+    service.subscribeToDefaultGallery(function (photos) {
+      currentDefaultGallery = photos || [];
+      editProfileController.refresh();
+    });
+
+    service.subscribeToChatRooms(function (rooms) {
+      currentChatRooms = rooms || [];
+      chatRoomsController.render(currentChatRooms, currentUser);
     });
 
     service.subscribeToInvites(function (invites) {
@@ -1066,10 +1556,8 @@
     const displayNameEl = document.getElementById('profile-display-name');
     const metaLineEl = document.getElementById('profile-meta-line');
     const rankBadgeEl = document.getElementById('profile-rank-badge');
-    const papaiStatusPillEl = document.getElementById('profile-papai-status-pill');
 
     const meetBannerEl = document.getElementById('profile-meet-banner');
-    const meetSubtitleEl = document.getElementById('profile-meet-subtitle');
 
     let activeProfileUser = null;
     bindOnlinePresenceBar(service, function () {
@@ -1089,28 +1577,12 @@
         }
       }
 
-      if (config && papaiStatusPillEl) {
-        const prefix = profileKey === 'papai' ? 'Status: ' : 'Papai: ';
-        papaiStatusPillEl.textContent = prefix + formatPapaiStatusText(config.papaiOnlineStatus);
-      }
-
-      if (config && meetBannerEl) {
-        meetBannerEl.href = sanitizeSafeUrl(config.meetUrl) || 'https://meet.google.com/new';
-
-        if (profileKey === 'papai') {
-          meetBannerEl.hidden = false;
-          if (config.meetActive) {
-            meetBannerEl.classList.remove('meet-banner--standby');
-            if (meetSubtitleEl) meetSubtitleEl.textContent = 'Ativo para Miguel e Sophia entrarem agora';
-          } else {
-            meetBannerEl.classList.add('meet-banner--standby');
-            if (meetSubtitleEl) {
-              meetSubtitleEl.textContent = 'Visível para testes · Desativado para os filhos';
-            }
-          }
-        } else {
-          meetBannerEl.hidden = !config.meetActive;
-          meetBannerEl.classList.remove('meet-banner--standby');
+      if (config && meetBannerEl && profileKey !== 'papai') {
+        const isActive = Boolean(config.meetActive);
+        meetBannerEl.hidden = !isActive;
+        meetBannerEl.classList.remove('meet-banner--standby');
+        if (isActive) {
+          meetBannerEl.href = sanitizeSafeUrl(config.meetUrl) || 'https://meet.google.com/new';
         }
       }
     }
@@ -1153,8 +1625,18 @@
     const defaultPhotoFileInput = document.getElementById('default-photo-file');
     const defaultGalleryGrid = document.getElementById('default-gallery-grid');
 
+    const usersListCard = document.getElementById('papai-users-list-card');
+    const usersListEl = document.getElementById('papai-users-list');
+    const usersCountEl = document.getElementById('papai-users-count');
+    const btnLoadMoreUsers = document.getElementById('btn-load-more-users');
+    const btnOpenCreateUser = document.getElementById('btn-open-create-user');
+
+    const usersFormCard = document.getElementById('papai-users-form-card');
+    const usersFormTitle = document.getElementById('papai-users-form-title');
+    const usersFormSubtitle = document.getElementById('papai-users-form-subtitle');
     const userForm = document.getElementById('papai-user-form');
     const userIdInput = document.getElementById('form-user-id');
+    const formKindGroup = document.getElementById('form-kind-group');
     const kindSelector = document.getElementById('profile-kind-selector');
     const usernameInput = document.getElementById('form-username');
     const displayNameInput = document.getElementById('form-display-name');
@@ -1168,16 +1650,44 @@
     const passwordInput = document.getElementById('form-password');
     const submitBtn = document.getElementById('form-user-submit-btn');
     const cancelBtn = document.getElementById('user-form-cancel-btn');
-    const usersListEl = document.getElementById('papai-users-list');
-    const usersCountEl = document.getElementById('papai-users-count');
 
+    const LOAD_MORE_BATCH = 5;
     let currentConfig = null;
     let currentUsers = [];
-    let selectedKind = 'miguel';
-    let formPermissions = service.getDefaultPermissionsForRank('Tenente');
+    let currentDefaultGallery = [];
+    let extraVisibleCount = 0;
+    let selectedKind = 'outro';
+    let formPermissions = service.getDefaultPermissionsForRank('Soldado');
     let displayNameManuallyEdited = false;
     let pendingDeleteUserId = null;
     const revealedPasswords = new Set();
+
+    const papaiDirectMeetController = bindDirectMeetAdminBlock(service, {
+      blockEl: document.getElementById('papai-meet-admin-block'),
+      subtitleEl: document.getElementById('profile-meet-subtitle'),
+      toggleBtn: document.getElementById('papai-direct-meet-toggle'),
+      enterLink: document.getElementById('papai-direct-meet-enter'),
+      form: document.getElementById('papai-direct-meet-form'),
+      urlInput: document.getElementById('papai-direct-meet-url'),
+    });
+
+    const papaiEditProfileController = bindProfileEditLayer(
+      service,
+      {
+        toggleBtn: document.getElementById('btn-toggle-edit-profile'),
+        closeBtn: document.getElementById('btn-close-edit-profile'),
+        layerEl: document.getElementById('profile-edit-layer'),
+        displayNameForm: document.getElementById('papai-displayname-form'),
+        displayNameInput: document.getElementById('papai-displayname-input'),
+        defaultGalleryGrid: document.getElementById('papai-edit-default-gallery-grid'),
+        privateFileInput: document.getElementById('papai-private-photo-file'),
+        privateGalleryGrid: document.getElementById('papai-private-gallery-grid'),
+      },
+      function () {
+        return currentUsers.find(function (u) { return u.profileKind === 'papai'; }) || null;
+      },
+      function () { return currentDefaultGallery; }
+    );
 
     function switchAdminSection(sectionKey) {
       const panels = document.querySelectorAll('.admin-section-panel');
@@ -1269,6 +1779,9 @@
       } else {
         options = ['Soldado', 'Recruta'];
       }
+      if (selectedRank && options.indexOf(selectedRank) === -1) {
+        options.push(selectedRank);
+      }
 
       rankSelect.innerHTML = '';
       options.forEach(function (rankName) {
@@ -1335,8 +1848,7 @@
 
     function resetUserForm() {
       if (userIdInput) userIdInput.value = '';
-      if (submitBtn) submitBtn.textContent = 'Cadastrar usuário no QG';
-      if (cancelBtn) cancelBtn.hidden = true;
+      if (formKindGroup) formKindGroup.hidden = false;
       if (kindSelector) {
         kindSelector.querySelectorAll('.segment-btn').forEach(function (btn) {
           btn.disabled = false;
@@ -1344,7 +1856,88 @@
       }
       if (usernameInput) usernameInput.disabled = false;
       if (sexSelect) sexSelect.disabled = false;
-      applyKindPreset('miguel', false);
+      applyKindPreset('outro', false);
+      if (usersFormCard) usersFormCard.hidden = true;
+    }
+
+    function openCreateUserMode() {
+      if (userIdInput) userIdInput.value = '';
+      if (formKindGroup) formKindGroup.hidden = false;
+      if (kindSelector) {
+        kindSelector.querySelectorAll('.segment-btn').forEach(function (btn) {
+          btn.disabled = false;
+        });
+      }
+      if (usernameInput) usernameInput.disabled = false;
+      if (sexSelect) sexSelect.disabled = false;
+      applyKindPreset('outro', false);
+
+      if (usersFormTitle) usersFormTitle.textContent = 'Criar Usuário';
+      if (usersFormSubtitle) {
+        usersFormSubtitle.textContent =
+          'Escolha o tipo de cadastro, a patente e ajuste as 10 permissões do integrante';
+      }
+      if (submitBtn) submitBtn.textContent = 'Cadastrar usuário no QG';
+      if (cancelBtn) {
+        cancelBtn.textContent = 'Fechar';
+        cancelBtn.hidden = false;
+      }
+
+      switchAdminSection('users');
+      if (usersFormCard) {
+        usersFormCard.hidden = false;
+        usersFormCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+      if (usernameInput) {
+        setTimeout(function () { usernameInput.focus(); }, 180);
+      }
+    }
+
+    function openEditUserMode(user) {
+      if (!user) return;
+      if (userIdInput) userIdInput.value = user.id;
+      selectedKind = user.profileKind || 'outro';
+
+      if (formKindGroup) formKindGroup.hidden = true;
+      if (usernameInput) {
+        usernameInput.value = user.username || '';
+        usernameInput.disabled = selectedKind === 'papai';
+      }
+      if (displayNameInput) {
+        displayNameInput.value = user.displayName || '';
+        displayNameManuallyEdited = true;
+      }
+      if (sexSelect) {
+        sexSelect.value = user.sex || 'Masculino';
+        sexSelect.disabled = false;
+      }
+
+      populateRankOptions(selectedKind, user.rank);
+      formPermissions = Object.assign(
+        {},
+        service.getDefaultPermissionsForRank(user.rank),
+        user.permissions || {}
+      );
+      if (responsibleForSelect) responsibleForSelect.value = user.responsibleFor || 'miguel';
+      renderPermissionsCheckboxes();
+
+      if (passwordInput) passwordInput.value = user.password || '';
+      if (usersFormTitle) usersFormTitle.textContent = 'Editar Usuário';
+      if (usersFormSubtitle) {
+        usersFormSubtitle.textContent =
+          'Editando ' + user.displayName + ' (@' + user.username + ')';
+      }
+      if (submitBtn) submitBtn.textContent = 'Salvar alterações';
+      if (cancelBtn) {
+        cancelBtn.textContent = 'Cancelar';
+        cancelBtn.hidden = false;
+      }
+
+      switchAdminSection('users');
+      if (usersFormCard) {
+        usersFormCard.hidden = false;
+        usersFormCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
     }
 
     if (usernameInput && displayNameInput) {
@@ -1369,10 +1962,20 @@
       });
     }
 
-    if (cancelBtn) {
-      cancelBtn.addEventListener('click', resetUserForm);
+    if (btnOpenCreateUser) {
+      btnOpenCreateUser.addEventListener('click', openCreateUserMode);
     }
 
+    if (cancelBtn) {
+      cancelBtn.addEventListener('click', function () {
+        resetUserForm();
+        if (usersListCard) {
+          usersListCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      });
+    }
+
+    // Inicia fechado/oculto com foco em Integrantes Cadastrados
     resetUserForm();
 
     // Controles do QG + 3 nomes Brawl Stars
@@ -1380,6 +1983,7 @@
       currentConfig = config;
       const papaiUser = currentUsers.find(function (u) { return u.profileKind === 'papai'; });
       renderHeroAndStatus(papaiUser, config);
+      papaiDirectMeetController.sync(config);
 
       if (onlineStatusSelect) onlineStatusSelect.value = config.papaiOnlineStatus || 'online';
       if (meetActiveInput) {
@@ -1512,6 +2116,8 @@
 
     // Galeria de Fotos Padrão
     service.subscribeToDefaultGallery(function (photos) {
+      currentDefaultGallery = photos || [];
+      papaiEditProfileController.refresh();
       if (!defaultGalleryGrid) return;
       if (!photos || photos.length === 0) {
         defaultGalleryGrid.innerHTML =
@@ -1669,28 +2275,41 @@
       });
     }
 
-    // Usuários, Patentes, Responsáveis e Permissões
-    service.subscribeToUsers(function (users) {
-      currentUsers = users || [];
-      const papaiUser = currentUsers.find(function (u) { return u.profileKind === 'papai'; });
-      renderHeroAndStatus(papaiUser, currentConfig);
-      renderPapaiApprovals(currentUsers, papaiUser);
+    function partitionUsersForList(users) {
+      const coreOrder = { papai: 1, miguel: 2, sophia: 3 };
+      const baseUsers = [];
+      const additionalUsers = [];
 
-      if (papaiUser && papaiBrawlPassInput && document.activeElement !== papaiBrawlPassInput) {
-        papaiBrawlPassInput.value = papaiUser.brawlPassword || '2026';
-      }
+      (users || []).forEach(function (u) {
+        if (coreOrder[u.profileKind]) {
+          baseUsers.push(u);
+        } else {
+          additionalUsers.push(u);
+        }
+      });
 
-      const approvedUsers = currentUsers.filter(function (u) { return u.approvalStatus !== 'pending'; });
-      if (usersCountEl) {
-        usersCountEl.textContent =
-          approvedUsers.length +
-          (approvedUsers.length === 1 ? ' integrante aprovado no QG' : ' integrantes aprovados no QG');
-      }
+      baseUsers.sort(function (a, b) {
+        return (coreOrder[a.profileKind] || 99) - (coreOrder[b.profileKind] || 99);
+      });
 
+      return { baseUsers: baseUsers, additionalUsers: additionalUsers };
+    }
+
+    function renderUsersList() {
       if (!usersListEl) return;
+      const parts = partitionUsersForList(currentUsers);
+      const visibleExtras = parts.additionalUsers.slice(0, extraVisibleCount);
+      const visibleUsers = parts.baseUsers.concat(visibleExtras);
+
+      if (btnLoadMoreUsers) {
+        const remaining = parts.additionalUsers.length - visibleExtras.length;
+        btnLoadMoreUsers.hidden = remaining <= 0;
+        btnLoadMoreUsers.textContent = 'Carregar mais';
+      }
+
       usersListEl.innerHTML = '';
 
-      currentUsers.forEach(function (user) {
+      visibleUsers.forEach(function (user) {
         const row = document.createElement('article');
         row.className = 'user-row';
 
@@ -1772,40 +2391,7 @@
         editBtn.className = 'btn btn--secondary btn--sm tactile';
         editBtn.textContent = 'Editar';
         editBtn.addEventListener('click', function () {
-          if (userIdInput) userIdInput.value = user.id;
-          selectedKind = user.profileKind || 'outro';
-          if (kindSelector) {
-            kindSelector.querySelectorAll('.segment-btn').forEach(function (btn) {
-              btn.classList.toggle('is-active', btn.dataset.kind === selectedKind);
-              btn.disabled = true;
-            });
-          }
-          if (usernameInput) {
-            usernameInput.value = user.username;
-            usernameInput.disabled = selectedKind === 'papai';
-          }
-          if (displayNameInput) {
-            displayNameInput.value = user.displayName;
-            displayNameManuallyEdited = true;
-          }
-          if (sexSelect) {
-            sexSelect.value = user.sex || 'Masculino';
-            sexSelect.disabled = false;
-          }
-          populateRankOptions(selectedKind, user.rank);
-          formPermissions = Object.assign(
-            {},
-            service.getDefaultPermissionsForRank(user.rank),
-            user.permissions || {}
-          );
-          if (responsibleForSelect) responsibleForSelect.value = user.responsibleFor || 'miguel';
-          renderPermissionsCheckboxes();
-
-          if (passwordInput) passwordInput.value = user.password || '';
-          if (submitBtn) submitBtn.textContent = 'Salvar alterações';
-          if (cancelBtn) cancelBtn.hidden = false;
-          switchAdminSection('users');
-          if (displayNameInput) displayNameInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          openEditUserMode(user);
         });
 
         actions.appendChild(editBtn);
@@ -1833,6 +2419,35 @@
         row.appendChild(actions);
         usersListEl.appendChild(row);
       });
+    }
+
+    if (btnLoadMoreUsers) {
+      btnLoadMoreUsers.addEventListener('click', function () {
+        extraVisibleCount += LOAD_MORE_BATCH;
+        renderUsersList();
+      });
+    }
+
+    // Usuários, Patentes, Responsáveis e Permissões
+    service.subscribeToUsers(function (users) {
+      currentUsers = users || [];
+      const papaiUser = currentUsers.find(function (u) { return u.profileKind === 'papai'; });
+      renderHeroAndStatus(papaiUser, currentConfig);
+      renderPapaiApprovals(currentUsers, papaiUser);
+
+      if (papaiUser && papaiBrawlPassInput && document.activeElement !== papaiBrawlPassInput) {
+        papaiBrawlPassInput.value = papaiUser.brawlPassword || '2026';
+      }
+
+      const approvedUsers = currentUsers.filter(function (u) { return u.approvalStatus !== 'pending'; });
+      if (usersCountEl) {
+        usersCountEl.textContent =
+          approvedUsers.length +
+          (approvedUsers.length === 1 ? ' integrante aprovado no QG' : ' integrantes aprovados no QG');
+      }
+
+      renderUsersList();
+      papaiEditProfileController.refresh();
     });
 
     if (userForm) {
@@ -1923,11 +2538,6 @@
     const contentWrap = document.getElementById('child-profile-content');
     const missionEl = document.getElementById('child-daily-mission');
     const callPapaiBtn = document.getElementById('btn-call-papai');
-    const displayNameForm = document.getElementById('child-displayname-form');
-    const displayNameInput = document.getElementById('child-displayname-input');
-    const defaultGalleryGrid = document.getElementById('child-default-gallery-grid');
-    const privateGalleryGrid = document.getElementById('child-private-gallery-grid');
-    const privateFileInput = document.getElementById('child-private-photo-file');
     const chatLink = document.getElementById('child-chat-link');
     const jogosLink = document.getElementById('child-jogos-link');
 
@@ -1946,7 +2556,31 @@
     let currentConfig = null;
     let currentUser = null;
     let defaultGallery = [];
+    let currentChatRooms = [];
     let currentInvites = [];
+
+    const childEditProfileController = bindProfileEditLayer(
+      service,
+      {
+        toggleBtn: document.getElementById('btn-toggle-edit-profile'),
+        closeBtn: document.getElementById('btn-close-edit-profile'),
+        layerEl: document.getElementById('profile-edit-layer'),
+        displayNameForm: document.getElementById('child-displayname-form'),
+        displayNameInput: document.getElementById('child-displayname-input'),
+        defaultGalleryGrid: document.getElementById('child-default-gallery-grid'),
+        privateFileInput: document.getElementById('child-private-photo-file'),
+        privateGalleryGrid: document.getElementById('child-private-gallery-grid'),
+      },
+      function () { return currentUser; },
+      function () { return defaultGallery; }
+    );
+
+    const childChatRoomsController = bindChatRoomsSection(service, {
+      cardEl: document.getElementById('child-chat-rooms-card'),
+      activeContainer: document.getElementById('child-active-chat-rooms'),
+      fixedContainer: document.getElementById('child-fixed-chat-rooms'),
+      previewEl: document.getElementById('child-chat-room-preview'),
+    });
 
     function renderChildInvites() {
       if (!childInvitesList || !currentUser) return;
@@ -1989,115 +2623,6 @@
         .join('');
     }
 
-    function renderDefaultPhotosForChild() {
-      if (!defaultGalleryGrid || !currentUser) return;
-      const isBoy = currentUser.sex === 'Masculino';
-      const filtered = (defaultGallery || []).filter(function (photo) {
-        return isBoy ? photo.forBoy : photo.forGirl;
-      });
-
-      defaultGalleryGrid.innerHTML = '';
-      if (filtered.length === 0) {
-        defaultGalleryGrid.innerHTML =
-          '<p style="grid-column:1/-1;margin:4px 0 0;font-size:13px;color:var(--text-muted);">O Papai ainda não enviou fotos padrão para o seu perfil.</p>';
-        return;
-      }
-
-      filtered.forEach(function (photo) {
-        const tile = document.createElement('div');
-        tile.className = 'photo-tile' + (currentUser.avatarUrl === photo.url ? ' is-selected' : '');
-
-        const img = document.createElement('img');
-        img.className = 'photo-tile__thumb';
-        img.src = sanitizeSafeUrl(service.resolvePhotoDisplaySrc(photo.url));
-        img.alt = photo.label || 'Avatar padrão';
-        img.referrerPolicy = 'no-referrer';
-
-        const meta = document.createElement('div');
-        meta.className = 'photo-tile__meta';
-        const lbl = document.createElement('span');
-        lbl.textContent = photo.label || 'Padrão';
-
-        const useBtn = document.createElement('button');
-        useBtn.type = 'button';
-        useBtn.className = 'photo-tile__btn photo-tile__btn--use tactile';
-        useBtn.textContent = currentUser.avatarUrl === photo.url ? 'Em uso' : 'Usar foto';
-        useBtn.addEventListener('click', async function () {
-          await service.updateUser(currentUser.id, { avatarUrl: photo.url });
-          showToast('Avatar atualizado!', 'success');
-        });
-
-        meta.appendChild(lbl);
-        meta.appendChild(useBtn);
-        tile.appendChild(img);
-        tile.appendChild(meta);
-        defaultGalleryGrid.appendChild(tile);
-      });
-    }
-
-    function renderPrivatePhotosForChild() {
-      if (!privateGalleryGrid || !currentUser) return;
-      const list = Array.isArray(currentUser.personalPhotos) ? currentUser.personalPhotos : [];
-      privateGalleryGrid.innerHTML = '';
-
-      if (list.length === 0) {
-        privateGalleryGrid.innerHTML =
-          '<p style="grid-column:1/-1;margin:8px 0 0;font-size:13px;color:var(--text-muted);">Suas fotos pessoais privadas aparecerão só aqui.</p>';
-        return;
-      }
-
-      list
-        .slice()
-        .reverse()
-        .forEach(function (photo) {
-          const tile = document.createElement('div');
-          tile.className = 'photo-tile' + (currentUser.avatarUrl === photo.url ? ' is-selected' : '');
-
-          const img = document.createElement('img');
-          img.className = 'photo-tile__thumb';
-          img.src = sanitizeSafeUrl(service.resolvePhotoDisplaySrc(photo.url));
-          img.alt = 'Minha foto pessoal';
-          img.referrerPolicy = 'no-referrer';
-
-          const meta = document.createElement('div');
-          meta.className = 'photo-tile__meta';
-          const actions = document.createElement('div');
-          actions.className = 'photo-tile__actions';
-
-          const useBtn = document.createElement('button');
-          useBtn.type = 'button';
-          useBtn.className = 'photo-tile__btn photo-tile__btn--use tactile';
-          useBtn.textContent = currentUser.avatarUrl === photo.url ? 'Em uso' : 'Usar';
-          useBtn.addEventListener('click', async function () {
-            await service.updateUser(currentUser.id, { avatarUrl: photo.url });
-            showToast('Foto pessoal selecionada!', 'success');
-          });
-
-          const delBtn = document.createElement('button');
-          delBtn.type = 'button';
-          delBtn.className = 'photo-tile__btn photo-tile__btn--del tactile';
-          delBtn.textContent = 'Apagar';
-          delBtn.addEventListener('click', async function () {
-            const nextPersonal = (currentUser.personalPhotos || []).filter(function (p) {
-              return p.id !== photo.id;
-            });
-            const nextAvatar = currentUser.avatarUrl === photo.url ? '' : currentUser.avatarUrl;
-            await service.updateUser(currentUser.id, {
-              personalPhotos: nextPersonal,
-              avatarUrl: nextAvatar,
-            });
-            showToast('Foto removida do seu histórico privado.', 'success');
-          });
-
-          actions.appendChild(useBtn);
-          actions.appendChild(delBtn);
-          meta.appendChild(actions);
-          tile.appendChild(img);
-          tile.appendChild(meta);
-          privateGalleryGrid.appendChild(tile);
-        });
-    }
-
     service.subscribeToConfig(function (config) {
       currentConfig = config;
       if (missionEl) missionEl.textContent = config.dailyMission || 'Divirta-se com segurança no QG!';
@@ -2106,7 +2631,12 @@
 
     service.subscribeToDefaultGallery(function (photos) {
       defaultGallery = photos || [];
-      renderDefaultPhotosForChild();
+      childEditProfileController.refresh();
+    });
+
+    service.subscribeToChatRooms(function (rooms) {
+      currentChatRooms = rooms || [];
+      childChatRoomsController.render(currentChatRooms, currentUser);
     });
 
     service.subscribeToInvites(function (invites) {
@@ -2130,9 +2660,6 @@
 
       const perms = currentUser.permissions || {};
 
-      if (displayNameInput && document.activeElement !== displayNameInput) {
-        displayNameInput.value = currentUser.displayName || '';
-      }
       if (chatLink) {
         chatLink.hidden = perms.chat === false;
         chatLink.href =
@@ -2161,8 +2688,8 @@
       }
 
       renderHeroAndStatus(currentUser, currentConfig);
-      renderDefaultPhotosForChild();
-      renderPrivatePhotosForChild();
+      childEditProfileController.refresh();
+      childChatRoomsController.render(currentChatRooms, currentUser);
       renderChildInvites();
     });
 
@@ -2210,17 +2737,6 @@
       });
     }
 
-    if (displayNameForm) {
-      displayNameForm.addEventListener('submit', async function (event) {
-        event.preventDefault();
-        if (!currentUser) return;
-        const nextName = (displayNameInput ? displayNameInput.value : '').trim();
-        if (!nextName) return;
-        await service.updateUser(currentUser.id, { displayName: nextName });
-        showToast('Nome de exibição atualizado para ' + nextName + '!', 'success');
-      });
-    }
-
     if (callPapaiBtn) {
       callPapaiBtn.addEventListener('click', async function () {
         if (!currentUser) return;
@@ -2230,33 +2746,6 @@
           'call'
         );
         showToast('Chamado enviado para o Papai!', 'success');
-      });
-    }
-
-    if (privateFileInput) {
-      privateFileInput.addEventListener('change', async function () {
-        if (!currentUser) return;
-        const file = privateFileInput.files && privateFileInput.files[0];
-        if (!file) return;
-
-        try {
-          const uploaded = await service.uploadPhotoFile(file, 'usuarios', currentUser.id);
-          const photoEntry = {
-            id: 'priv_' + Date.now().toString(36),
-            url: uploaded.url,
-            createdAt: new Date().toISOString(),
-          };
-          const nextHistory = (currentUser.personalPhotos || []).concat([photoEntry]);
-          await service.updateUser(currentUser.id, {
-            personalPhotos: nextHistory,
-            avatarUrl: uploaded.url,
-          });
-          privateFileInput.value = '';
-          showToast('Foto salva no seu histórico privado!', 'success');
-        } catch (err) {
-          showToast(err.message || 'Falha ao enviar foto.', 'error');
-          privateFileInput.value = '';
-        }
       });
     }
   }
@@ -2281,7 +2770,7 @@
       const broken = (items || []).filter(function (i) { return i.status === 'error'; });
       if (broken.length === 0) return '';
       const lines = [
-        'LOG DE CORREÇÕES — QG DO PAPAI (versao_v1.0)',
+        'LOG DE CORREÇÕES — QG DO PAPAI (versao_v1.2)',
         'Por favor, corrija os itens marcados com problema na validação:',
         '',
       ];
@@ -2320,9 +2809,9 @@
           note: '',
         },
         modulo_2: {
-          title: 'Módulo 2.0 — Usuários, Patentes & Permissões',
-          subtitle: 'Porta de entrada, Brawl Stars, 10 permissões granulares, lobby online, responsáveis e convites',
-          note: 'Inclui entregas 2.0, 2.1 e 2.2 (Brawl Stars 4 dígitos + 3 nomes configuráveis + expansão automática das 10 permissões individuais exclusivas do General).',
+          title: 'Módulo 2.0 — Usuários, Patentes & Permissões (2.4)',
+          subtitle: 'Meet direto no Lobby/Admin, Editar Perfil organizado, Salas de Chat Ativas + 3 salas fixas, Brawl Stars e permissões',
+          note: 'Atualização 2.4 (sobre 2.0 + 2.1 + 2.2 + 2.3): controle direto do Meet no Lobby/Admin do Papai (link, ligado verde/desligado cinza e entrar), Meet oculto nos usuários quando desligado, card limpo com Editar Perfil/Foto em camada organizada e Salas de Chat Ativas + 3 salas fixas (Família, Miguel/Papai, Sophia/Papai).',
         },
       };
 
@@ -2510,7 +2999,7 @@
         const logs = await service.getValidationLogs();
         const compiled = buildErrorPrompt(logs);
         if (!compiled) {
-          showToast('Nenhum item marcado com problema! Tudo certo na versao_v1.0.', 'success');
+          showToast('Nenhum item marcado com problema! Tudo certo na versao_v1.2.', 'success');
           return;
         }
         if (previewEl) previewEl.value = compiled;

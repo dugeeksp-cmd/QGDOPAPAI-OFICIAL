@@ -1,5 +1,5 @@
 /**
- * QG do Papai — Camada de Serviço e Persistência Desacoplada (Build versao_v1.0)
+ * QG do Papai — Camada de Serviço e Persistência Desacoplada (Build versao_v1.2)
  *
  * Arquitetura Repository Pattern preparada para sincronização em tempo real
  * com o Firebase Firestore (onSnapshot), utilizando localStorage como camada
@@ -16,12 +16,13 @@
     ALERTS: 'qgdopapai_v2_alertas',
     PRESENCE: 'qgdopapai_v2_presenca',
     INVITES: 'qgdopapai_v2_convites',
+    CHAT_ROOMS: 'qgdopapai_v2_salas_chat',
     VALIDATION: 'qgdopapai_v2_logs_validacao',
     PREVIEW_CACHE: 'qgdopapai_v2_preview_cache',
     CUSTOM_COLLECTION_PREFIX: 'qgdopapai_v2_col_',
   };
 
-  const BUILD_VERSION = 'versao_v1.0';
+  const BUILD_VERSION = 'versao_v1.2';
   const SESSION_UID_KEY = 'qgdopapai_v2_session_uid';
   const PRESENCE_TTL_MS = 60000;
 
@@ -32,6 +33,7 @@
     ALERTS: 'alertas_qg',
     PRESENCE: 'presenca_online',
     INVITES: 'convites',
+    CHAT_ROOMS: 'salas_chat',
     VALIDATION_LOGS: 'logs_validacao',
   };
 
@@ -166,11 +168,57 @@
 
   const DEFAULT_GALLERY = [];
 
+  const DEFAULT_CHAT_ROOMS = [
+    {
+      id: 'sala_familia',
+      slug: 'familia',
+      isFixed: true,
+      isActive: false,
+      defaultName: 'Família',
+      participants: ['papai', 'miguel', 'sophia'],
+      participantsLabel: 'Papai, Miguel e Sophia',
+      visibleTo: ['papai', 'miguel', 'sophia'],
+      nameByProfile: {
+        papai: 'Família',
+        miguel: 'Família',
+        sophia: 'Família',
+      },
+    },
+    {
+      id: 'sala_miguel',
+      slug: 'miguel',
+      isFixed: true,
+      isActive: false,
+      defaultName: 'Miguel',
+      participants: ['papai', 'miguel'],
+      participantsLabel: 'Papai e Miguel',
+      visibleTo: ['papai', 'miguel'],
+      nameByProfile: {
+        papai: 'Miguel',
+        miguel: 'Papai',
+      },
+    },
+    {
+      id: 'sala_sophia',
+      slug: 'sophia',
+      isFixed: true,
+      isActive: false,
+      defaultName: 'Sophia',
+      participants: ['papai', 'sophia'],
+      participantsLabel: 'Papai e Sophia',
+      visibleTo: ['papai', 'sophia'],
+      nameByProfile: {
+        papai: 'Sophia',
+        sophia: 'Papai',
+      },
+    },
+  ];
+
   const DEFAULT_ALERTS = [
     {
       id: 'alerta_boas_vindas',
       fromUser: 'Sistema QG',
-      message: 'Build versao_v1.0 ativa! Brawl Stars, 10 permissões granulares e validação por módulos prontos.',
+      message: 'Build versao_v1.2 ativa! Controle direto do Meet, Editar Perfil organizado e 3 salas fixas no Lobby.',
       type: 'info',
       read: false,
       createdAt: new Date().toISOString(),
@@ -179,7 +227,7 @@
 
   // Sanfonas independentes por área funcional:
   // - modulo_1: Módulo 1.0 — Layout, Design & Identidade Visual
-  // - modulo_2: Módulo 2.0 — Usuários, Patentes & Permissões (inclui itens 2.0, 2.1 e 2.2)
+  // - modulo_2: Módulo 2.0 — Usuários, Patentes & Permissões (inclui itens 2.0, 2.1, 2.2, 2.3 e 2.4)
   const DEFAULT_VALIDATION_ITEMS = [
     // --- MÓDULO 1.0 — Layout, Design & Identidade Visual ---
     {
@@ -365,6 +413,80 @@
       status: 'pending',
       note: '',
     },
+    // --- Atualização 2.3 dentro do Módulo 2.0 ---
+    {
+      id: 'v2_3_users_form_hidden_initial',
+      moduleGroup: 'modulo_2',
+      subversion: '2.3',
+      title: '[2.3] Formulário de Criar/Gerenciar Usuários oculto ao abrir a Administração',
+      description: 'Ao entrar na área do Papai, a tela foca primeiro em Integrantes Cadastrados sem formulário aberto.',
+      status: 'pending',
+      note: '',
+    },
+    {
+      id: 'v2_3_users_list_load_more',
+      moduleGroup: 'modulo_2',
+      subversion: '2.3',
+      title: '[2.3] Lista inicial com Papai, Miguel e Sophia + botão "Carregar mais" em lotes',
+      description: 'Exibe a base principal primeiro e revela usuários adicionais em lotes de 5 ao clicar em "Carregar mais".',
+      status: 'pending',
+      note: '',
+    },
+    {
+      id: 'v2_3_create_user_flow',
+      moduleGroup: 'modulo_2',
+      subversion: '2.3',
+      title: '[2.3] Botão "Criar usuário" abaixo da lista abrindo cadastro limpo',
+      description: 'Exibe Tipo de cadastro (Miguel, Sophia, Outro usuário), campos limpos, 10 permissões e rolagem suave.',
+      status: 'pending',
+      note: '',
+    },
+    {
+      id: 'v2_3_edit_user_no_kind',
+      moduleGroup: 'modulo_2',
+      subversion: '2.3',
+      title: '[2.3] Botão "Editar" abrindo edição preenchida sem "Tipo de cadastro"',
+      description: 'Preenche os dados do integrante mantendo Patente, 10 Permissões, Senha e "Salvar alterações", sem exibir Tipo de cadastro.',
+      status: 'pending',
+      note: '',
+    },
+    // --- Atualização 2.4 dentro do Módulo 2.0 ---
+    {
+      id: 'v2_4_meet_direct_control',
+      moduleGroup: 'modulo_2',
+      subversion: '2.4',
+      title: '[2.4] Controle direto do Google Meet no Lobby/Admin do Papai',
+      description: 'Campo para digitar/salvar link do Meet, botão ligar/desligar (verde ligado, cinza desligado) e botão Entrar direto no bloco.',
+      status: 'pending',
+      note: '',
+    },
+    {
+      id: 'v2_4_meet_hidden_when_off',
+      moduleGroup: 'modulo_2',
+      subversion: '2.4',
+      title: '[2.4] Google Meet oculto nas páginas de usuários quando desligado',
+      description: 'Em Miguel, Sophia e usuários do Lobby, o bloco "Papai tá ON no Google Meet" só aparece quando ligado.',
+      status: 'pending',
+      note: '',
+    },
+    {
+      id: 'v2_4_profile_edit_layer',
+      moduleGroup: 'modulo_2',
+      subversion: '2.4',
+      title: '[2.4] Card de usuário limpo + botão "Editar Perfil / Foto" com camada organizada',
+      description: 'Remove status redundante do Papai dentro do card e abre camada organizada com nome de exibição, fotos padrão e upload privado.',
+      status: 'pending',
+      note: '',
+    },
+    {
+      id: 'v2_4_chat_rooms_lobby',
+      moduleGroup: 'modulo_2',
+      subversion: '2.4',
+      title: '[2.4] Salas de Chat Ativas + 3 salas fixas padrão com visibilidade por perfil',
+      description: 'Exibe "Nenhum chat online no momento" quando inativas e lista Família, Miguel/Papai e Sophia/Papai conforme quem está logado.',
+      status: 'pending',
+      note: '',
+    },
   ];
 
   const listeners = new Map();
@@ -413,6 +535,7 @@
     if (collectionName === FIRESTORE_COLLECTIONS.ALERTS) return STORAGE_KEYS.ALERTS;
     if (collectionName === FIRESTORE_COLLECTIONS.PRESENCE) return STORAGE_KEYS.PRESENCE;
     if (collectionName === FIRESTORE_COLLECTIONS.INVITES) return STORAGE_KEYS.INVITES;
+    if (collectionName === FIRESTORE_COLLECTIONS.CHAT_ROOMS) return STORAGE_KEYS.CHAT_ROOMS;
     if (collectionName === FIRESTORE_COLLECTIONS.VALIDATION_LOGS) return STORAGE_KEYS.VALIDATION;
     return STORAGE_KEYS.CUSTOM_COLLECTION_PREFIX + collectionName;
   }
@@ -471,6 +594,9 @@
     if (!global.localStorage.getItem(STORAGE_KEYS.INVITES)) {
       safeWrite(STORAGE_KEYS.INVITES, []);
     }
+    if (!global.localStorage.getItem(STORAGE_KEYS.CHAT_ROOMS)) {
+      safeWrite(STORAGE_KEYS.CHAT_ROOMS, DEFAULT_CHAT_ROOMS);
+    }
     if (!global.localStorage.getItem(STORAGE_KEYS.VALIDATION)) {
       safeWrite(STORAGE_KEYS.VALIDATION, DEFAULT_VALIDATION_ITEMS);
     }
@@ -513,6 +639,8 @@
         notify(FIRESTORE_COLLECTIONS.PRESENCE, prunePresence(safeRead(STORAGE_KEYS.PRESENCE, [])));
       } else if (event.key === STORAGE_KEYS.INVITES) {
         notify(FIRESTORE_COLLECTIONS.INVITES, safeRead(STORAGE_KEYS.INVITES, []));
+      } else if (event.key === STORAGE_KEYS.CHAT_ROOMS) {
+        notify(FIRESTORE_COLLECTIONS.CHAT_ROOMS, safeRead(STORAGE_KEYS.CHAT_ROOMS, DEFAULT_CHAT_ROOMS));
       } else if (event.key === STORAGE_KEYS.VALIDATION) {
         notify(FIRESTORE_COLLECTIONS.VALIDATION_LOGS, safeRead(STORAGE_KEYS.VALIDATION, DEFAULT_VALIDATION_ITEMS));
       }
@@ -541,6 +669,7 @@
       if (collectionName === FIRESTORE_COLLECTIONS.ALERTS) return safeRead(key, DEFAULT_ALERTS);
       if (collectionName === FIRESTORE_COLLECTIONS.PRESENCE) return prunePresence(safeRead(key, []));
       if (collectionName === FIRESTORE_COLLECTIONS.INVITES) return safeRead(key, []);
+      if (collectionName === FIRESTORE_COLLECTIONS.CHAT_ROOMS) return safeRead(key, DEFAULT_CHAT_ROOMS);
       if (collectionName === FIRESTORE_COLLECTIONS.VALIDATION_LOGS) return safeRead(key, DEFAULT_VALIDATION_ITEMS);
       const data = safeRead(key, []);
       return Array.isArray(data) ? data : [data];
@@ -1061,6 +1190,46 @@
 
     subscribeToAlerts(callback) {
       return this.subscribe(FIRESTORE_COLLECTIONS.ALERTS, callback);
+    },
+
+    // =========================================================================
+    // Salas de Chat (Estrutura e Visibilidade por Perfil)
+    // =========================================================================
+
+    async getChatRooms() {
+      const saved = await this.getItems(FIRESTORE_COLLECTIONS.CHAT_ROOMS);
+      const byId = new Map((saved || []).map(function (r) { return [r.id, r]; }));
+      const fixedMerged = DEFAULT_CHAT_ROOMS.map(function (def) {
+        const existing = byId.get(def.id);
+        return existing ? Object.assign({}, def, existing) : clone(def);
+      });
+      const extraRooms = (saved || []).filter(function (r) {
+        return !DEFAULT_CHAT_ROOMS.some(function (def) { return def.id === r.id; });
+      });
+      return fixedMerged.concat(extraRooms);
+    },
+
+    filterChatRoomsForUser(rooms, user) {
+      const kind = user && user.profileKind ? user.profileKind : '';
+      const all = Array.isArray(rooms) && rooms.length ? rooms : DEFAULT_CHAT_ROOMS;
+      const visible = all
+        .filter(function (room) {
+          if (!Array.isArray(room.visibleTo) || room.visibleTo.length === 0) return true;
+          return Boolean(kind && room.visibleTo.indexOf(kind) !== -1);
+        })
+        .map(function (room) {
+          const displayTitle =
+            (room.nameByProfile && kind && room.nameByProfile[kind]) || room.defaultName || 'Sala';
+          return Object.assign({}, room, { displayTitle: displayTitle });
+        });
+      return {
+        fixedRooms: visible.filter(function (r) { return Boolean(r.isFixed); }),
+        activeRooms: visible.filter(function (r) { return Boolean(r.isActive); }),
+      };
+    },
+
+    subscribeToChatRooms(callback) {
+      return this.subscribe(FIRESTORE_COLLECTIONS.CHAT_ROOMS, callback);
     },
 
     // =========================================================================
